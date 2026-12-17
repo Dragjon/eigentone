@@ -268,7 +268,7 @@ private fun Result(result: HearingResult, onClose: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        String.format(Locale.US, "%+.1f dB", point.db),
+                        signedDb(point.db),
                         style = Readout,
                         color = if (point.db != 0.0) Palette.Lit else Palette.TextDim,
                     )

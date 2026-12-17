@@ -314,6 +314,8 @@ Depth is tonal: Bar, Page, Enamel, Raised Key, Overlay, from lowest to highest. 
 
 Small, square-shouldered corners: 2dp on fader and track caps, 4dp on keys, segments, panels and text fields, 6dp on chips, 8dp on tooltips, 12dp on dialogs. Graph points are circles. Rails, ticks and grid lines are square-ended rectangles.
 
+**The Press Shape Rule.** A press flash takes its shape from the kind of control, never from whatever happens to clip it (`Keys.kt`). A control that stands alone (a key, chip, card, dropdown or icon button) flashes its own whole shape. One choice in a sliding toggle flashes the thumb's shape. Anything that runs to the edges of something rounded (a row in a panel, a menu item, the status strip and its drawer's rows) flashes an inset shape, 4dp in from the panel or 8dp in the strip's drawer, whose radius is the container's less the inset (`concentric`), so the first row, a row between two others and the last all flash alike, and never take the container's corners on some sides only.
+
 ## Components
 
 Built to feel like hardware controls: rectangular, labelled and precise.

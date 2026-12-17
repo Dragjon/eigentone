@@ -139,7 +139,7 @@ fun CorrectionTuner(onDismiss: () -> Unit) {
         play(true)
     }
 
-    fun db(value: Double) = String.format(Locale.US, "%+.1f dB", value)
+    fun db(value: Double) = signedDb(value)
     val range = -Processing.MAX_TONE_DB.toFloat()..Processing.MAX_TONE_DB.toFloat()
 
     MotionDialog(

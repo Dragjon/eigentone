@@ -9,3 +9,7 @@ keystore.properties
 *.iml
 .impeccable/questions/
 .impeccable/review/
+
+# Research notes and reports, kept locally
+research_notes/
+reports/

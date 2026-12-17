@@ -44,6 +44,9 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         var moving = false
         var movingSince = 0L
         var lastLimiter: Boolean? = null
+
+        /** Whether the compressor stage was last sent switched on, for checking the phone still has it so. */
+        var lastMbcOn: Boolean? = null
         var lastEnabled: Boolean? = null
         var verified = false
         var verifiedSeparately = false
@@ -177,6 +180,18 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         publish()
     }
 
+    /**
+     * Sends every setting again, with [reason] in the log. Some phones, Samsung's among them, reset parts of the effect
+     * when sound moves to another output or comes back after a call, such as the compressor, the limiter and the
+     * dynamic filters, while the engine still believes they're set, since it only sends what changes. Only a restart
+     * brought them back (GitHub issue #5).
+     */
+    fun resync(reason: String) {
+        if (chains.isEmpty()) return
+        Log.i(TAG, "Resending every setting: $reason")
+        refresh()
+    }
+
     /** Another app took or returned control of an effect, so resend everything. */
     fun refresh() {
         chains.values.forEach { chain ->
@@ -188,6 +203,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             chain.lastTamers = null
             chain.moving = false
             chain.lastLimiter = null
+            chain.lastMbcOn = null
             chain.lastEnabled = null
             chain.lastLimiterThreshold = Double.NaN
             chain.lastLimiterSettings = null
@@ -211,8 +227,50 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             rebuilds++
             builtMode = null
             apply(state)
+            return
+        }
+        // A reset nobody announced, caught by reading back what the phone has kept. If resending doesn't make it
+        // read back right, the phone is rounding what it keeps rather than losing it, so it stops trying, rather than
+        // resending every check.
+        val lost = chains.values.firstOrNull { !it.moving && drifted(it) }
+        if (lost == null) {
+            driftResends = 0
+        } else if (driftResends < MAX_DRIFT_RESENDS) {
+            driftResends++
+            resync("${lost.label} no longer had what was sent")
         }
     }
+
+    private var driftResends = 0
+
+    /**
+     * Whether the phone has lost what was sent, read back from a sample of the settings: the level, a spread of EQ
+     * bands, the limiter, the compressor and whether the effect is on. Only what was sent and not since forgotten on
+     * purpose is compared, so nothing still on its way counts.
+     */
+    private fun drifted(chain: Chain): Boolean = runCatching {
+        val dp = chain.dp
+        val enabled = chain.lastEnabled
+        if (enabled != null && dp.enabled != enabled) return@runCatching true
+        if (!chain.lastInput.isNaN() && !chain.lastBalance.isNaN()) {
+            val left = chain.lastInput + Processing.leftTrimDb(chain.lastBalance).toFloat()
+            if (abs(dp.getInputGainByChannelIndex(0) - left) > DRIFT_DB) return@runCatching true
+        }
+        val bands = chain.lastGains.size
+        for (k in 0 until DRIFT_SAMPLES) {
+            val i = k * (bands - 1) / (DRIFT_SAMPLES - 1).coerceAtLeast(1)
+            val sent = chain.lastGains[i]
+            if (!sent.isNaN() && abs(dp.getPreEqBandByChannelIndex(0, i).gain - sent) > DRIFT_DB) return@runCatching true
+        }
+        val limiter = chain.lastLimiter
+        val settings = chain.lastLimiterSettings
+        if (limiter != null && settings != null) {
+            val kept = dp.getLimiterByChannelIndex(0)
+            if (kept.isEnabled != limiter || abs(kept.threshold - settings.thresholdDb.toFloat()) > DRIFT_DB) return@runCatching true
+        }
+        val mbcOn = chain.lastMbcOn
+        mbcOn != null && dp.getMbcByChannelIndex(0).isEnabled != mbcOn
+    }.getOrDefault(false)
 
     fun release() {
         reverbs.keys.toList().forEach(::releaseReverb)
@@ -303,7 +361,11 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
     private fun push(chain: Chain, state: AppState) {
         val map = mapper ?: return
         val dp = chain.dp
-        val allowed = if (systemSurroundRefused) state.copy(useSystemSurround = false) else state
+        val surroundAllowed = if (systemSurroundRefused) state.copy(useSystemSurround = false) else state
+        // A comparison, such as Find my sound's A and B, is heard exactly as it is, without the playing app's preset
+        // layered over it, which could hide the difference: with Larger, an app preset that already lifts the bass
+        // made two amounts of bass sound the same (tester report).
+        val allowed = if (comparing) surroundAllowed.copy(appLayerId = null) else surroundAllowed
         val target = Processing.target(
             if (suspended) allowed.copy(bypass = true, matchBypass = false) else allowed,
             attenuationDb,
@@ -329,7 +391,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             val started = System.nanoTime()
             val goingDown = chain.lastInput.isNaN() || step.inputDb < chain.lastInput
             // Bypass is the plain sound to compare against, so it has no balance either.
-            val balance = if (off) 0.0 else state.balance
+            val balance = if (off) 0.0 else state.balanceFor(outputKey)
             if (goingDown) pushInput(chain, step.inputDb, balance)
             pushBands(dp, map, /* channel = */ 0, step.left, chain.lastGains)
             pushBands(dp, map, /* channel = */ 1, step.right, chain.lastRightGains)
@@ -485,6 +547,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             )
         }
         chain.dp.setMbcAllChannelsTo(mbc)
+        chain.lastMbcOn = on
         if (on && finished) logDynamics(chain, slots)
     }
 
@@ -522,6 +585,15 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
     }
 
     companion object {
+        /** How far a read-back value may differ from what was sent before it counts as lost. */
+        private const val DRIFT_DB = 0.2f
+
+        /** How many EQ bands, spread across the range, are read back each check. */
+        private const val DRIFT_SAMPLES = 8
+
+        /** Resends in a row before readback differences are taken as the phone's rounding. */
+        private const val MAX_DRIFT_RESENDS = 2
+
         private const val TAG = "EigentoneEngine"
         private const val GLOBAL_SESSION = 0
         private const val CHANNELS = 2

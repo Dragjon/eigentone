@@ -11,6 +11,8 @@ import io.github.dragjon.eigentone.dsp.GraphicEq
  * A preset can cut further than a fader reaches, such as a phone speaker's high-pass. Those faders rest
  * at the bottom of their travel, and the readout gives the real figure.
  */
+private fun abs(x: Double) = kotlin.math.abs(x)
+
 object FaderLayer {
     /** The preset's own level at each band's centre, in dB, without the faders. Can be beyond their travel. */
     fun base(preset: Preset, bands: Int): List<Double> {
@@ -32,18 +34,25 @@ object FaderLayer {
      * their change exactly, so one held at the end of its travel doesn't lose what's under it. A fader put
      * back on the preset's own level stores no change at all.
      */
-    fun change(base: List<Double>, before: List<Double>, current: List<Double>, moved: List<Double>): List<Double> =
+    fun change(base: List<Double>, before: List<Double>, current: List<Double>, moved: List<Double>, fine: Boolean = false): List<Double> =
         moved.indices.map { i ->
             val kept = current.getOrElse(i) { 0.0 }
             if (moved[i] == before.getOrElse(i) { Double.NaN }) return@map kept
             val rest = rest(base.getOrElse(i) { 0.0 })
-            if (moved[i] == GraphicEq.snap(rest)) 0.0
+            // A drag lands on 0.5 dB steps, so the step nearest the preset's level counts as back on it. The − and +
+            // keys step 0.1 dB and can reach it exactly, so only that counts: matching their steps against the 0.5
+            // dB one wiped the change at that step, and the fader fell back and couldn't pass it (tester feedback).
+            val backOnRest = if (fine) abs(moved[i] - rest) < FINE_REST_DB else moved[i] == GraphicEq.snap(rest)
+            if (backOnRest) 0.0
             // Up to twice the travel, so a fader on a preset that cuts can still reach the top, and the reverse.
             else (moved[i] - rest).coerceIn(-GraphicEq.MAX_CHANGE_DB, GraphicEq.MAX_CHANGE_DB)
         }
 
     /** Whether the preset itself shapes the sound, so the faders don't start flat. */
     fun isShaped(base: List<Double>): Boolean = base.any { kotlin.math.abs(it) >= 0.05 }
+
+    /** Half a − or + step: closer than this to the preset's level is on it. */
+    private const val FINE_REST_DB = 0.05
 
     /** Where a fader with no change rests: the preset's level, within the faders' travel. */
     private fun rest(db: Double) = db.coerceIn(-GraphicEq.MAX_DB, GraphicEq.MAX_DB)

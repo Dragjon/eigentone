@@ -4,7 +4,8 @@ import androidx.annotation.StringRes
 import io.github.dragjon.eigentone.R
 
 /** The explanation behind a setting's info button. */
-data class Tip(@StringRes val title: Int, @StringRes val body: Int)
+/** An explanation: a title and a body, or [text] in place of the body when it's worked out, such as where a figure comes from. */
+data class Tip(@StringRes val title: Int, @StringRes val body: Int, val text: String? = null)
 
 /** Every explanation in one place, so the wording stays consistent. */
 object Help {
@@ -87,6 +88,12 @@ object Help {
     val surround = Tip(R.string.help_surround_title, R.string.help_surround_body)
     val systemSurround = Tip(R.string.help_system_surround_title, R.string.help_system_surround_body)
     val balance = Tip(R.string.help_balance_title, R.string.help_balance_body)
+    val safeVolume = Tip(R.string.help_safe_volume_title, R.string.help_safe_volume_body)
+    val safeVolumeRanges = Tip(R.string.help_safe_ranges_title, R.string.help_safe_ranges_body)
+    val safeHeadphones = Tip(R.string.help_safe_headphones_title, R.string.help_safe_headphones_body)
+    val safeTrim = Tip(R.string.help_safe_trim_title, R.string.help_safe_trim_body)
+    val stackApps = Tip(R.string.help_stack_apps_title, R.string.help_stack_apps_body)
+    val stackMethod = Tip(R.string.help_stack_method_title, R.string.help_stack_method_body)
 
     val loudness = Tip(R.string.help_loudness_title, R.string.help_loudness_body)
     val discardEdits = Tip(R.string.help_discard_edits_title, R.string.help_discard_edits_body)

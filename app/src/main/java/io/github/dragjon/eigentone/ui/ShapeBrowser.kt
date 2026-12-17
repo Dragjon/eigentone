@@ -562,6 +562,8 @@ private fun SoundFilter(selected: ShapeTrait?, onSelect: (ShapeTrait?) -> Unit) 
         }
         MotionMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
+                modifier = Modifier.menuPress(),
+                contentPadding = MenuItemPadding,
                 text = { Text(stringResource(R.string.ui_any_sound)) },
                 onClick = {
                     onSelect(null)
@@ -570,6 +572,8 @@ private fun SoundFilter(selected: ShapeTrait?, onSelect: (ShapeTrait?) -> Unit) 
             )
             ShapeTrait.entries.forEach { option ->
                 DropdownMenuItem(
+                    modifier = Modifier.menuPress(),
+                    contentPadding = MenuItemPadding,
                     text = { Text(option.label) },
                     onClick = {
                         onSelect(option)

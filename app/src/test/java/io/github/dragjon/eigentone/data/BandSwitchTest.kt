@@ -61,7 +61,8 @@ class BandSwitchTest {
     fun faderValuesAreShort() {
         assertEquals("+3.5", faderValue(3.5, true))
         assertEquals("-2", faderValue(-2.0, true))
-        assertEquals("0", faderValue(0.2, true))
+        assertEquals("+0.2", faderValue(0.2, true))
+        assertEquals("0", faderValue(0.04, true))
         assertEquals("+4", faderValue(3.5, false))
         assertEquals("0", faderValue(-0.4, false))
     }

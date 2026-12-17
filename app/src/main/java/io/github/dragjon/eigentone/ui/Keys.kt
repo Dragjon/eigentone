@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -171,9 +172,11 @@ fun SlidingToggle(
 
 /** Keys, segments and pressed rows: soft and nearly pill-shaped, as in Material You (user decision). */
 val KeyShape = Corner.large
+internal const val KEY_RADIUS_DP = 20
 
 /** Panels and cards, rounded like Material You's large cards, and gentle enough that content near a corner sits clear of it. */
 val PanelShape = Corner.medium
+internal const val PANEL_RADIUS_DP = 16
 
 /** How strongly the theme's colour tints a chosen option, and the edge around it: faint, so the words carry it. */
 internal const val QUIET_TINT = 0.16f
@@ -186,7 +189,55 @@ private const val TOGGLE_INSET_DP = 3
 private const val TOGGLE_MS = 240
 
 /** A sliding toggle's thumb, whose corners run parallel to its casing's. */
-private val ToggleThumbShape = RoundedCornerShape((20 - TOGGLE_INSET_DP).dp)
+private val ToggleThumbShape = concentric(KEY_RADIUS_DP, TOGGLE_INSET_DP)
+
+/*
+ * How a press looks, the flash under a finger, by kind of control (tester feedback: a row between two others flashed
+ * square while the first and last took the panel's corners, and the strip flashed round on one side and square on
+ * the other). One rule, applied by kind rather than one shape for everything:
+ *
+ * - A control that stands on its own (a key, a chip, a card, a dropdown, an icon button) flashes its own whole shape.
+ * - One choice among several in a casing (a sliding toggle) flashes the thumb's shape, so the flash and the thumb agree.
+ * - Anything that sits inside something rounded and runs to its edges (a row in a panel, a menu item, the strip and its
+ *   drawer's rows) flashes an inset shape whose corners run parallel to the container's: its radius is the
+ *   container's less the inset, see [concentric]. So every row is rounded alike, wherever it is in the list, and its
+ *   flash never meets the container's edge to take that edge's corners on some sides only.
+ */
+
+/** Corners that run parallel to a container's of [outerRadiusDp], for something inset from it by [insetDp]. */
+fun concentric(outerRadiusDp: Int, insetDp: Int): RoundedCornerShape = RoundedCornerShape((outerRadiusDp - insetDp).coerceAtLeast(MIN_PRESS_RADIUS_DP).dp)
+
+/** How far a row's flash sits in from the panel's edges, so it never reaches them. */
+internal const val ROW_PRESS_INSET_DP = 4
+
+/** A row's flash in a panel, or an item's in a menu, which share the panel's corners. */
+val RowPressShape = concentric(PANEL_RADIUS_DP, ROW_PRESS_INSET_DP)
+
+/**
+ * A row's press flash, inset from the panel's edges and rounded to match it (see the rule above). The row stays the
+ * touch target; [source] is its clickable's, given `indication = null`. Comes after the clickable and before the row's
+ * own padding, which should be [ROW_PRESS_INSET_DP] less on each side to keep the content where it was.
+ */
+fun Modifier.insetPress(
+    source: MutableInteractionSource,
+    shape: androidx.compose.ui.graphics.Shape = RowPressShape,
+    horizontal: androidx.compose.ui.unit.Dp = ROW_PRESS_INSET_DP.dp,
+    vertical: androidx.compose.ui.unit.Dp = ROW_PRESS_INSET_DP.dp,
+): Modifier = padding(horizontal = horizontal, vertical = vertical)
+    .clip(shape)
+    .indication(source, androidx.compose.material3.ripple())
+
+/** A menu item's flash, inset and rounded as a row's is. Pair with [MenuItemPadding] so its words stay put. */
+fun Modifier.menuPress(): Modifier = padding(horizontal = ROW_PRESS_INSET_DP.dp).clip(RowPressShape)
+
+/** A menu item's own padding, less the inset [menuPress] adds, so the words sit where Material puts them. */
+val MenuItemPadding = PaddingValues(horizontal = (12 - ROW_PRESS_INSET_DP).dp)
+
+private const val MIN_PRESS_RADIUS_DP = 4
+
+/** Room inside the quick preset switcher, around its name. */
+private const val SWITCHER_INSET_DP = 8
+private const val SWITCHER_INSET_V_DP = 2
 
 
 /** A lit key: the primary action on a screen. */
@@ -318,14 +369,28 @@ fun PresetSwitcher(
     header: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(modifier) {
+        // A standalone control, so it flashes its own whole shape (see the press rule above). Only the flash is
+        // rounded: clipping the words too cut the tops off the name and version (tester report, twice).
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(RowPressShape)
+                .indication(press, androidx.compose.material3.ripple()),
+        )
         Column(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                // Smaller corners than a key, so the press highlight never clips the name at its edge.
-                .clip(Corner.extraSmall)
-                .clickable(role = Role.DropdownList, onClickLabel = stringResource(R.string.ui_change_preset)) { open = true },
+                .clickable(
+                    interactionSource = press,
+                    indication = null,
+                    role = Role.DropdownList,
+                    onClickLabel = stringResource(R.string.ui_change_preset),
+                ) { open = true }
+                // Room inside on every side, so the words never sit hard against the flash's edge (tester feedback).
+                .padding(horizontal = SWITCHER_INSET_DP.dp, vertical = SWITCHER_INSET_V_DP.dp),
         ) {
             header()
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,6 +417,8 @@ fun PresetSwitcher(
             presets.forEach { preset ->
                 val current = preset.id == currentId
                 DropdownMenuItem(
+                    modifier = Modifier.menuPress(),
+                    contentPadding = MenuItemPadding,
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -385,6 +452,8 @@ fun PresetSwitcher(
             }
             HorizontalDivider(color = Palette.Line)
             DropdownMenuItem(
+                modifier = Modifier.menuPress(),
+                contentPadding = MenuItemPadding,
                 text = { Text(stringResource(R.string.ui_all_presets)) },
                 onClick = {
                     open = false

@@ -131,7 +131,8 @@ fun SweepScreen(onClose: () -> Unit) {
 
     ToolScreen(title = stringResource(R.string.ui_frequency_sweep), onBack = ::leave, spacing = 12.dp) {
         Text(
-            stringResource(R.string.ui_a_tone_climbs_from_deep_bass_to_high_tre),
+            stringResource(R.string.ui_a_tone_climbs_from_deep_bass_to_high_tre) +
+                if (Repo.output.value.kind.isWorn) "" else " " + stringResource(R.string.ui_sweep_speaker_note),
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.TextDim,
         )
@@ -234,7 +235,7 @@ fun SweepScreen(onClose: () -> Unit) {
                             color = Palette.Text,
                             modifier = Modifier.weight(1f),
                         )
-                        Text(String.format(Locale.US, "%+.0f dB", mark.gainDb), style = Readout, color = Palette.Lit)
+                        Text(signedDb(mark.gainDb, decimals = 0), style = Readout, color = Palette.Lit)
                         TextButton(onClick = { marks = marks - mark }) { Text(stringResource(R.string.ui_remove)) }
                     }
                 }

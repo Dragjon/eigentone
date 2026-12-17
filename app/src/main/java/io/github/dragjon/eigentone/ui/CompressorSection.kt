@@ -116,10 +116,12 @@ fun CompressorSection(state: AppState) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Dynamics.styles.forEach { style ->
+                val on = compressor == style.compressor
                 FilterChip(
-                    selected = compressor == style.compressor,
+                    selected = on,
+                    // Tapping the chosen style again leaves it, for plain starting settings (user decision).
                     onClick = {
-                        change { style.compressor }
+                        change { if (on) Compressor(enabled = true, lowCrossoverHz = it.lowCrossoverHz, highCrossoverHz = it.highCrossoverHz) else style.compressor }
                         Repo.commit()
                     },
                     label = { Text(style.name) },
@@ -134,27 +136,41 @@ fun CompressorSection(state: AppState) {
         // The styles are enough for most. The bands appear with Advanced controls, or once set by hand.
         if (!io.github.dragjon.eigentone.data.Disclosure.compressorBands(state)) return@SettingsSection
         RowDivider()
+        // All, then each band (user decision): All sets a setting on bass, mids and treble at once, for quick changes
+        // to the whole compressor, and leaves the bands' other settings as they are. Where the bands differ on a
+        // setting it reads Mixed until it's set.
         SlidingToggle(
-            options = BAND_NAMES.map { ToggleOption(stringResource(it)) },
+            options = listOf(ToggleOption(stringResource(R.string.ui_band_all))) + BAND_NAMES.map { ToggleOption(stringResource(it)) },
             selected = selected,
             onSelect = { selected = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        val band = compressor.bands[selected]
-        fun changeBand(transform: (CompressorBand) -> CompressorBand) = change { it.withBand(selected, transform(it.bands[selected])) }
+        val all = selected == 0
+        // In All, the mids stand for the rest where a value has to be shown, such as the curve.
+        val band = if (all) compressor.mid else compressor.bands[selected - 1]
+        fun changeBand(transform: (CompressorBand) -> CompressorBand) = if (all) {
+            change { it.copy(low = transform(it.low), mid = transform(it.mid), high = transform(it.high)) }
+        } else {
+            change { it.withBand(selected - 1, transform(it.bands[selected - 1])) }
+        }
+        val mixedText = stringResource(R.string.ui_mixed)
+        fun readout(get: (CompressorBand) -> Double, format: (Double) -> String): String =
+            if (all && compressor.bands.map(get).distinct().size > 1) mixedText else format(get(band))
 
-        SwitchSetting(stringResource(R.string.ui_compress, stringResource(BAND_NAMES[selected]).lowercase()), Help.compressorBand, band.enabled) { on ->
+        val enabled = if (all) compressor.bands.all { it.enabled } else band.enabled
+        val bandName = if (all) stringResource(R.string.ui_every_band) else stringResource(BAND_NAMES[selected - 1]).lowercase()
+        SwitchSetting(stringResource(R.string.ui_compress, bandName), Help.compressorBand, enabled) { on ->
             changeBand { it.copy(enabled = on) }
             Repo.commit()
         }
-        if (band.enabled) {
+        if (enabled) {
             TransferCurve(band)
             SliderSetting(
                 title = stringResource(R.string.ui_threshold),
                 tip = Help.compressorThreshold,
-                readout = formatLevel(band.thresholdDb, sign = false),
+                readout = readout({ it.thresholdDb }) { formatLevel(it, sign = false) },
                 value = band.thresholdDb.toFloat(),
                 range = Dynamics.THRESHOLD_DB.start.toFloat()..Dynamics.THRESHOLD_DB.endInclusive.toFloat(),
                 default = CompressorBand().thresholdDb.toFloat(),
@@ -164,7 +180,7 @@ fun CompressorSection(state: AppState) {
             LogSlider(
                 title = stringResource(R.string.ui_ratio),
                 tip = Help.compressorRatio,
-                readout = String.format(Locale.US, "%.1f : 1", band.ratio),
+                readout = readout({ it.ratio }) { String.format(Locale.US, "%.1f : 1", it) },
                 value = band.ratio,
                 range = Dynamics.RATIO,
                 default = CompressorBand().ratio,
@@ -174,7 +190,7 @@ fun CompressorSection(state: AppState) {
             SliderSetting(
                 title = stringResource(R.string.ui_makeup),
                 tip = Help.compressorMakeup,
-                readout = formatLevel(band.makeupDb, sign = true),
+                readout = readout({ it.makeupDb }) { formatLevel(it, sign = true) },
                 value = band.makeupDb.toFloat(),
                 range = Dynamics.MAKEUP_DB.start.toFloat()..Dynamics.MAKEUP_DB.endInclusive.toFloat(),
                 default = 0f,
@@ -186,11 +202,11 @@ fun CompressorSection(state: AppState) {
         RowDivider()
         DisclosureRow(stringResource(R.string.ui_timing_and_crossovers), details) { details = !details }
         if (details) {
-            if (band.enabled) {
+            if (enabled) {
                 LogSlider(
                     title = stringResource(R.string.ui_attack),
                     tip = Help.compressorAttack,
-                    readout = formatMs(band.attackMs),
+                    readout = readout({ it.attackMs }, ::formatMs),
                     value = band.attackMs,
                     range = Dynamics.ATTACK_MS,
                     default = CompressorBand().attackMs,
@@ -200,7 +216,7 @@ fun CompressorSection(state: AppState) {
                 LogSlider(
                     title = stringResource(R.string.ui_release),
                     tip = Help.compressorRelease,
-                    readout = formatMs(band.releaseMs),
+                    readout = readout({ it.releaseMs }, ::formatMs),
                     value = band.releaseMs,
                     range = Dynamics.RELEASE_MS,
                     default = CompressorBand().releaseMs,
@@ -210,7 +226,7 @@ fun CompressorSection(state: AppState) {
                 SliderSetting(
                     title = stringResource(R.string.ui_knee),
                     tip = Help.compressorKnee,
-                    readout = formatLevel(band.kneeDb, sign = false),
+                    readout = readout({ it.kneeDb }) { formatLevel(it, sign = false) },
                     value = band.kneeDb.toFloat(),
                     range = Dynamics.KNEE_DB.start.toFloat()..Dynamics.KNEE_DB.endInclusive.toFloat(),
                     default = CompressorBand().kneeDb.toFloat(),
@@ -271,7 +287,7 @@ private fun LogSlider(
 @Composable
 private fun TransferCurve(band: CompressorBand) {
     val description = stringResource(R.string.ui_compression_curve_description, band.thresholdDb.toInt(), String.format(Locale.US, "%.1f", band.ratio))
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    VisualBlock {
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -297,7 +313,7 @@ private fun TransferCurve(band: CompressorBand) {
 private fun halfStep(value: Float): Double = round(value * 2.0) / 2
 
 private fun formatLevel(db: Double, sign: Boolean): String =
-    String.format(Locale.US, if (sign) "%+.1f dB" else "%.1f dB", db)
+    if (sign) signedDb(db) else String.format(Locale.US, "%.1f dB", roundTo(db))
 
 private fun formatMs(ms: Double): String =
     if (ms < 10) String.format(Locale.US, "%.1f ms", ms) else "${ms.toInt()} ms"

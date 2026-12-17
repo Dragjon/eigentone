@@ -448,6 +448,61 @@
     <string name="ui_raise" formatted="false">Raise %1$s</string>
     <string name="ui_browse_all_shapes" formatted="false">Browse all %1$s shapes</string>
     <string name="ui_wear_the_headphones_you_want_this" formatted="false">Wear the headphones you want this for, and go somewhere quiet.</string>
+    <string name="ui_balance_for_output" formatted="false">For %1$s only. Each device keeps its own.</string>
+    <string name="ui_stack_app_presets" formatted="false">Layer over the device\'s preset</string>
+    <string name="ui_stack_app_presets_on" formatted="false">An app\'s preset is added on top of your device\'s preset.</string>
+    <string name="ui_stack_app_presets_off" formatted="false">An app\'s preset replaces your device\'s preset while that app plays.</string>
+    <string name="ui_stack_method" formatted="false">When both presets change the same sound</string>
+    <string name="ui_stack_add" formatted="false">Add</string>
+    <string name="ui_stack_softened" formatted="false">Softened</string>
+    <string name="ui_stack_larger" formatted="false">Larger</string>
+    <string name="ui_stack_add_detail" formatted="false">Both count in full. 4 dB more bass in each gives 8 dB.</string>
+    <string name="ui_stack_softened_detail" formatted="false">The smaller one counts half. 4 dB more bass in each gives 6 dB.</string>
+    <string name="ui_stack_larger_detail" formatted="false">Only the bigger one counts. 4 dB more bass in each stays at 4 dB.</string>
+    <string name="ui_preset_plus_layer" formatted="false">%1$s + %2$s</string>
+    <string name="help_stack_apps_title" formatted="false">Layer app presets</string>
+    <string name="help_stack_apps_body" formatted="false">When this is on, an app\'s preset is added on top of the preset your headphones or speaker use. You can tune one app without losing your headphones\' own sound.
+
+When it\'s off, an app\'s preset replaces the device\'s preset while that app plays.
+
+Only the app preset\'s EQ and level are added. Its compressor, width, reverb and clarity aren\'t.</string>
+    <string name="help_stack_method_title" formatted="false">When both presets change the same sound</string>
+    <string name="help_stack_method_body" formatted="false">This only matters where both presets boost the same sound, or both cut it. Where one boosts and the other cuts, they simply cancel out.
+
+Add: both count in full, like two equalisers in a row.
+Softened: the smaller change counts half.
+Larger: only the bigger change counts, so two bass boosts never add up to more than either one.</string>
+    <string name="ui_fine_volume" formatted="false">Volume</string>
+    <string name="ui_safe_volume" formatted="false">Safe volume</string>
+    <string name="help_safe_ranges_body" formatted="false">Each bar is how much one range of sounds adds to the level at your ears, counted in dBA. The outlined bars are music at this volume without Eigentone, and the filled bars are with it, so you can see what your EQ changes.\n\nThe ear is most easily harmed at about 2 to 4 kHz: the ear canal resonates there and makes those sounds 10 to 15 dB louder by the time they reach the eardrum, and the part of the inner ear that hears them wears out first. Hearing damaged by noise usually shows first as a dip around 4 kHz.\n\nDeep bass counts much less: 50 Hz about 30 dB less than the same level at 1 kHz. That\'s why a bass boost barely changes the estimate. Very loud bass still isn\'t harmless, though: it can tire the ear just above its own range, and the standards may understate it, so don\'t turn the volume up to feel it.</string>
+    <string name="help_safe_ranges_title" formatted="false">Where it comes from</string>
+    <string name="ui_safe_most_harmful" formatted="false">Most harmful</string>
+    <string name="ui_safe_without" formatted="false">Without</string>
+    <string name="ui_safe_with" formatted="false">With Eigentone</string>
+    <string name="ui_safe_where_description" formatted="false">How much each range, from 31 Hz to 16 kHz, adds to the level at your ears, with and without Eigentone</string>
+    <string name="ui_safe_where_caption" formatted="false">Boosts in the shaded range, about 2 to 4 kHz, raise the level the most: the ear canal makes those sounds louder, and that part of the inner ear is the first to be damaged. Deep bass counts for much less, so a bass boost hardly moves the number.</string>
+    <string name="ui_safe_where" formatted="false">Where it comes from</string>
+    <string name="ui_safe_total" formatted="false">At your ears</string>
+    <string name="ui_safe_eigentone" formatted="false">Eigentone\'s sound</string>
+    <string name="ui_safe_phone_volume" formatted="false">Phone volume</string>
+    <string name="ui_safe_dba" formatted="false">%1$d dBA</string>
+    <string name="ui_safe_full" formatted="false">Headphones</string>
+    <string name="ui_safe_full_title" formatted="false">Headphones at full volume</string>
+    <string name="ui_safe_how" formatted="false">How it\'s worked out</string>
+    <string name="ui_safe_listening_level" formatted="false">Listening level</string>
+    <string name="ui_safe_level" formatted="false">About %1$d dBA</string>
+    <string name="ui_safe_zone_safe" formatted="false">Safe to listen at for as long as you like.</string>
+    <string name="ui_safe_zone_careful" formatted="false">Safe for about %1$s a week at this level.</string>
+    <string name="ui_safe_zone_loud" formatted="false">Too loud for long. Only about %1$s a week is safe at this level, so turn it down if you listen for longer.</string>
+    <string name="ui_safe_hours" formatted="false">%1$d hours</string>
+    <string name="ui_safe_minutes" formatted="false">%1$d minutes</string>
+    <string name="ui_safe_estimate" formatted="false">An estimate, give or take about 5 dBA: Android doesn\'t let apps hear what reaches your ears, and recordings and phones differ. If you know your headphones play louder or quieter, adjust it above.</string>
+    <string name="help_safe_volume_title" formatted="false">Safe volume</string>
+    <string name="help_safe_volume_body" formatted="false">Loud sound wears out the tiny hair cells in your inner ear, and they don\'t grow back. What matters is how loud and for how long, added up over a week.\n\nThe World Health Organization\'s safe listening standard allows 80 dBA for 40 hours a week. Every 3 dBA louder halves the time: 83 dBA is safe for 20 hours, 85 dBA for about 13, and 95 dBA for a little over one.\n\ndBA is loudness counted the way the ear is harmed: the middle and upper sounds count in full, and deep bass much less. Every hearing safety limit uses it.\n\nAndroid doesn\'t tell apps how loud it is in your ears, so this is worked out from the phone\'s volume, how loud your headphones get, and what Eigentone\'s sound adds or takes away.</string>
+    <string name="ui_use_current_volume_short" formatted="false">Use current</string>
+    <string name="ui_fine_volume_off" formatted="false">Moves by the phone\'s own steps while Eigentone is off. Turn it on for 1% steps.</string>
+    <string name="ui_play_on_the_speaker_you_want_this" formatted="false">Play it on the speaker you want this for, from where you usually listen, somewhere quiet. Don\'t flag deep notes the speaker can\'t play: lifting them only strains it.</string>
+    <string name="ui_sweep_speaker_note" formatted="false">On a speaker, listen from where you usually sit, and don\'t mark deep notes it can\'t play as too quiet: lifting them only strains it.</string>
     <string name="ui_turn_on_noise_cancelling_if_you" formatted="false">Turn on noise cancelling if you have it, and set the headphones\' own EQ to flat.</string>
     <string name="ui_set_your_usual_music_volume_and" formatted="false">Set your usual music volume, and don\'t change it during the check.</string>
     <string name="ui_stop_if_a_tone_is_ever" formatted="false">Stop if a tone is ever uncomfortable.</string>
@@ -510,13 +565,14 @@
     <string name="ui_measure_action" formatted="false">Measure with a microphone</string>
     <string name="ui_measure_action_detail" formatted="false">Plays tones, listens, and evens out the sound where you sit</string>
     <string name="ui_measure_title" formatted="false">Measure %1$s</string>
+    <string name="ui_measure_car" formatted="false">In a car, park with the engine off, and turn off the car\'s own EQ, loudness and any volume that rises with speed, or they\'ll be measured as part of the car.</string>
     <string name="ui_measure_intro" formatted="false">Eigentone plays a set of tones through the speaker for about 15 seconds while the microphone listens, three times, from three spots a little apart around where you sit. Then it works out a gentle correction.\n\nSet the volume to how loud you usually listen, keep the room quiet, and hold the phone where your head would be, with its microphone facing the speaker. The EQ steps aside while the tones play.</string>
     <string name="ui_measure_phone_mic" formatted="false">This uses the phone\'s own microphone, which hears some frequencies more than others, mostly the deepest bass and the highest treble. The correction leaves those ends alone and keeps boosts small, so it stays safe. A USB measurement microphone gives a more exact result.</string>
     <string name="ui_measure_usb_mic" formatted="false">A USB microphone is plugged in, so it\'s used for the measurement.</string>
     <string name="ui_measure_playing" formatted="false">Measuring spot %1$d of %2$d. Keep still and quiet.</string>
     <string name="ui_measure_move" formatted="false">Spot %1$d of %2$d done. Move the phone about 30 cm, still around where you sit, then measure the next one.</string>
     <string name="ui_measure_next_spot" formatted="false">Measure next spot</string>
-    <string name="ui_measure_result" formatted="false">The faint line is what the microphone heard, averaged over the three spots. The bright line is the correction: it cuts peaks by up to 12 dB and lifts dips by no more than 4 dB, and leaves alone anything the speaker can\'t really play. It\'s saved as a preset for this speaker, which loads whenever it connects, and its strength can be turned down like any correction.</string>
+    <string name="ui_measure_result" formatted="false">The faint line is what the microphone heard, averaged over the three spots. The bright line is the correction. It aims for the balance listeners prefer where you sit, not a flat line: a car keeps a good deal more bass, a room a little more, and both a slightly softer top. It cuts peaks by up to 12 dB, lifts dips by no more than 4 dB, and leaves alone anything the speaker can\'t really play, or the microphone can\'t really hear. It\'s saved as a preset for this speaker, which loads whenever it connects, and its strength can be turned down like any correction.</string>
     <string name="ui_measure_graph_description" formatted="false">The measured response and the correction, from 20 Hz to 20 kHz</string>
     <string name="ui_measure_legend_measured" formatted="false">Measured</string>
     <string name="ui_measure_legend_correction" formatted="false">Correction</string>
@@ -684,6 +740,10 @@
     <string name="ui_which_note_is_weaker" formatted="false">Which of these two notes is weaker?</string>
     <string name="engine_channel" formatted="false">Equaliser running</string>
     <string name="engine_on" formatted="false">Equaliser on</string>
+    <string name="engine_apps_using" formatted="false">Apps using Eigentone:</string>
+    <string name="engine_no_apps" formatted="false">Nothing playing right now</string>
+    <string name="engine_every_app" formatted="false">Every app</string>
+    <string name="engine_preset_line" formatted="false">%1$s · %2$s</string>
     <string name="engine_resume" formatted="false">Resume</string>
     <string name="engine_next_preset" formatted="false">Next preset</string>
     <string name="engine_turn_off" formatted="false">Turn off</string>
@@ -1047,7 +1107,10 @@
     <string name="ui_refine_this_detail" formatted="false">Close but not quite? Fine-tune it by comparing pairs</string>
     <string name="ui_notice_undone" formatted="false">Undone: %1$s</string>
     <string name="ui_device_unsaved" formatted="false">Unsaved settings for %1$s</string>
-    <string name="ui_device_changes_preset" formatted="false">assigned preset</string>
+    <string name="ui_assigned_to_output" formatted="false">%1$s now loads on %2$s.</string>
+    <string name="ui_unassigned_output" formatted="false">%1$s no longer loads a preset of its own.</string>
+    <string name="ui_unsaved_changes_and_device" formatted="false">Unsaved changes to %1$s and %2$s</string>
+    <string name="ui_all_discarded" formatted="false">%1$s and the device settings are back as they were saved.</string>
     <string name="ui_device_changes_mode" formatted="false">noise mode</string>
     <string name="ui_device_changes_auto" formatted="false">switching automatically</string>
     <string name="ui_device_changes_ears" formatted="false">ear correction</string>
@@ -1091,4 +1154,41 @@
     <string name="help_eq_precision_title" formatted="false">EQ precision</string>
     <string name="help_eq_precision_body" formatted="false">How closely the sound follows your EQ curve. Standard uses 128 bands, which is plenty for headphone corrections, the graphic EQ and tone. Fine uses 256 bands, which follows narrow parametric filters about twice as closely, but every change to the whole sound, such as Bypass, comparisons and switching presets, takes about twice as long to apply. Changing it restarts the EQ, which can interrupt the sound for a moment. If the phone refuses Fine, Standard is used, and Status shows the bands in use.</string>
     <string name="ui_dismiss" formatted="false">Dismiss</string>
+    <string name="ui_safe_adjust_row" formatted="false">Your adjustment</string>
+    <string name="ui_safe_source_bluetooth" formatted="false">Typical for Bluetooth headphones: the most a headset sold in the EU may play, and what Android\'s own sound dose assumes.</string>
+    <string name="ui_safe_source_wired" formatted="false">Typical for wired headphones. Pick your model below for a closer estimate.</string>
+    <string name="ui_safe_source_kids" formatted="false">Volume-limited children\'s headphones: the EU\'s limit for them.</string>
+    <string name="ui_safe_source_model" formatted="false">%1$s: %2$s dB per volt from the maker, with %3$s V from the phone at full volume. Data: The Phone Path, CC BY 4.0.</string>
+    <string name="ui_safe_source_matched" formatted="false">Found from your correction preset.</string>
+    <string name="ui_safe_headphones" formatted="false">Your headphones</string>
+    <string name="ui_safe_headphones_typical" formatted="false">Typical headphones, 100 dBA at full volume</string>
+    <string name="ui_safe_headphones_kids" formatted="false">Volume-limited children\'s headphones, 85 dBA</string>
+    <string name="ui_safe_headphones_auto" formatted="false">Find from my correction preset</string>
+    <string name="ui_safe_headphones_auto_none" formatted="false">Find from my correction preset (none found, so typical)</string>
+    <string name="ui_safe_headphones_model" formatted="false">%1$s, %2$d dBA at full volume</string>
+    <string name="ui_safe_headphones_search" formatted="false">Search wired models</string>
+    <string name="ui_safe_headphones_none" formatted="false">No model matches. Typical headphones are used instead.</string>
+    <string name="ui_safe_headphones_bluetooth_note" formatted="false">Bluetooth headphones set their own top volume with their built-in amplifier, and no open data measures it model by model. So they\'re counted as typical, unless they\'re volume-limited for children.</string>
+    <string name="ui_safe_headphones_count" formatted="false">%1$d wired models, from makers\' figures. Data: The Phone Path, CC BY 4.0.</string>
+    <string name="ui_safe_phone_output" formatted="false">Phone output at full volume</string>
+    <string name="ui_safe_output_auto" formatted="false">Automatic (%1$s V)</string>
+    <string name="ui_safe_output_volts" formatted="false">%1$s V</string>
+    <string name="ui_safe_output_detail" formatted="false">Phones sold in Europe give about 0.5 V, most others about 1 V, and some adapters 2 V.</string>
+    <string name="ui_safe_trim" formatted="false">Louder or quieter than estimated</string>
+    <string name="ui_safe_trim_detail" formatted="false">If you\'ve measured your headphones, or know they play louder or quieter than this says.</string>
+    <string name="help_safe_headphones_title" formatted="false">Your headphones</string>
+    <string name="help_safe_headphones_body" formatted="false">How loud headphones get at full volume differs from model to model, by 20 dBA or more.
+
+Wired headphones: the maker\'s sensitivity, how loud they play from a given voltage, and the voltage your phone gives at full volume, set the top level. Eigentone has the figures for about 400 wired models, from The Phone Path\'s open headphone data (CC BY 4.0), and finds yours from your correction preset if it can.
+
+Bluetooth headphones: their own amplifier sets the top level, and makers don\'t publish it. They\'re counted at 100 dBA, the most a headset sold in the EU may play from typical music, which is also what Android\'s own sound dose assumes.
+
+Children\'s headphones that limit their volume are made to stay at 85 dBA.</string>
+    <string name="help_safe_trim_title" formatted="false">Louder or quieter than estimated</string>
+    <string name="help_safe_trim_body" formatted="false">Moves the estimate up or down for these headphones, if you know better, for example from a sound level meter or a review that measured them. It doesn\'t change the sound.</string>
+    <string name="ui_safe_headphones_adjusted" formatted="false">%1$s, adjusted %2$s</string>
+    <string name="ui_settings_version" formatted="false">Eigentone %1$s</string>
+    <string name="ui_every_band" formatted="false">every band</string>
+    <string name="ui_band_all" formatted="false">All</string>
+    <string name="ui_mixed" formatted="false">Mixed</string>
 </resources>

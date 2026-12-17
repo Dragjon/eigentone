@@ -202,7 +202,7 @@ private fun Intro(failed: Boolean, onStart: () -> Unit) {
     SettingsSection(stringResource(R.string.ui_before_you_start)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                stringResource(R.string.ui_wear_the_headphones_you_want_this),
+                stringResource(if (Repo.output.value.kind.isWorn) R.string.ui_wear_the_headphones_you_want_this else R.string.ui_play_on_the_speaker_you_want_this),
                 stringResource(R.string.ui_keep_your_volume_low_and_stop),
                 stringResource(R.string.ui_if_you_re_unsure_answer_same),
             ).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = Palette.Text) }
@@ -347,7 +347,7 @@ private fun Result(
                     color = Palette.Text,
                     modifier = Modifier.weight(1f),
                 )
-                Text(String.format(Locale.US, "%+.0f dB", mark.gainDb), style = Readout, color = Palette.Lit)
+                Text(signedDb(mark.gainDb, decimals = 0), style = Readout, color = Palette.Lit)
             }
         }
     }

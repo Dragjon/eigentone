@@ -68,4 +68,23 @@ class FaderLayerTest {
             assertEquals(Eq.curveDb(fixed, hz), Eq.curveDb(withFaders, hz), 1e-9)
         }
     }
+
+    @Test fun plusKeyPassesTheHalfStepNearThePresetsLevel() {
+        // A correction putting the band at +2.3 dB: + used to stick at 2.4, the next press counting 2.5 as "back on
+        // the preset" and wiping the change.
+        val base = listOf(2.3)
+        var change = listOf(0.0)
+        repeat(5) {
+            val shown = FaderLayer.shown(base, change)
+            val moved = listOf(GraphicEq.snapFine(shown[0] + 0.1))
+            change = FaderLayer.change(base, shown, change, moved, fine = true)
+        }
+        assertEquals(2.8, FaderLayer.shown(base, change)[0], 1e-9)
+        // And − back down lands on the preset's level, storing nothing.
+        repeat(5) {
+            val shown = FaderLayer.shown(base, change)
+            change = FaderLayer.change(base, shown, change, listOf(GraphicEq.snapFine(shown[0] - 0.1)), fine = true)
+        }
+        assertEquals(0.0, change[0], 0.0)
+    }
 }

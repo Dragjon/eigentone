@@ -22,7 +22,7 @@ class RoomMeasurementTest {
     }
 
     /** What the microphone would record: the signal, shaped by the speaker, late by [delayMs], plus noise. */
-    private fun record(delayMs: Int, gainDb: Double = -6.0, noise: Double = 0.0005): FloatArray {
+    private fun record(delayMs: Int, gainDb: Double = -6.0, noise: Double = 0.0005, speaker: (Double) -> Double = ::speakerDb): FloatArray {
         val signal = RoomMeasurement.signal()
         val out = FloatArray(signal.size)
         val delay = RoomMeasurement.msToFrames(delayMs)
@@ -37,7 +37,7 @@ class RoomMeasurementTest {
             }
         }
         put(marker, RoomMeasurement.msToFrames(RoomMeasurement.MARKER_MS), RoomMeasurement.MARKER_HZ, 0.0)
-        freqs.forEachIndexed { i, hz -> put(RoomMeasurement.toneStart(i), RoomMeasurement.msToFrames(RoomMeasurement.TONE_MS), hz, speakerDb(hz)) }
+        freqs.forEachIndexed { i, hz -> put(RoomMeasurement.toneStart(i), RoomMeasurement.msToFrames(RoomMeasurement.TONE_MS), hz, speaker(hz)) }
         for (i in out.indices) out[i] += (random.nextGaussian() * noise).toFloat()
         return out
     }
@@ -91,5 +91,42 @@ class RoomMeasurementTest {
         // Power average of -20 and -60 dB is about -23 dB, not the -40 a plain average would give.
         assertEquals(-23.0, both.levels.first(), 0.1)
         assertEquals(-70.0, both.noise.first(), 0.0)
+    }
+
+    @Test
+    fun aWarblingToneReadsAsItsBandsLevel() {
+        val n = RoomMeasurement.msToFrames(600)
+        for (hz in listOf(31.5, 250.0, 4000.0)) {
+            val out = FloatArray(n)
+            RoomMeasurement.writeTone(out, 0, n, hz, 0.5, warble = true)
+            val read = RoomMeasurement.bandLevelDb(out, RoomMeasurement.msToFrames(150), RoomMeasurement.msToFrames(240), hz)
+            // Half of full scale is -6 dB; gliding to the band's edges costs a little of it.
+            assertEquals("at $hz Hz", -6.0, read, 2.0)
+        }
+    }
+
+    @Test
+    fun aCarKeepsTheBassItsCabinAdds() {
+        // A cabin that lifts the deep bass by 8 dB, as a closed car does, and is otherwise flat.
+        val cabin = { hz: Double -> 8.0 / (1 + (hz / 80.0).pow(2)) }
+        val recording = record(100, speaker = cabin)
+        val reading = RoomMeasurement.read(recording, RoomMeasurement.delayFrames(recording)!!)
+        val car = RoomMeasurement.correction(reading, RoomMeasurement.Place.CAR)
+        val flat = RoomMeasurement.correction(reading, RoomMeasurement.Place.ROOM)
+        val carBass = car.filter { it.hz in 30.0..60.0 }
+        val roomBass = flat.filter { it.hz in 30.0..60.0 }
+        // Aimed at a car's target, the lift is what listeners want, so it's barely touched.
+        carBass.forEach { assertTrue("car cut ${it.db} at ${it.hz}", it.db > -2.0) }
+        // In a room, the same lift is more than wanted and is brought down.
+        assertTrue(roomBass.any { it.db < -2.5 })
+    }
+
+    @Test
+    fun thePhonesOwnMicrophoneOnlyCorrectsWhatItHearsReliably() {
+        val recording = record(100, speaker = { hz -> if (hz < 90.0) -8.0 else 0.0 })
+        val reading = RoomMeasurement.read(recording, RoomMeasurement.delayFrames(recording)!!)
+        val correction = RoomMeasurement.correction(reading, phoneMic = true)
+        correction.filter { it.hz < RoomMeasurement.PHONE_MIC_LOWEST_HZ || it.hz > RoomMeasurement.PHONE_MIC_HIGHEST_HZ }
+            .forEach { assertEquals(0.0, it.db, 0.0) }
     }
 }

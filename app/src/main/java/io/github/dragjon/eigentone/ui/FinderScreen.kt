@@ -363,7 +363,7 @@ private fun FinalChoice(
 
 private fun describe(trait: Trait, value: Double): String {
     if (trait == Trait.SPACE) return if (value <= 0.0) appText(R.string.ui_mode_off) else "${(value * 100).toInt()}%"
-    return if (value == 0.0) appText(R.string.ui_unchanged) else String.format(Locale.US, "%+.1f dB", value)
+    return if (value == 0.0) appText(R.string.ui_unchanged) else signedDb(value)
 }
 
 @Composable

@@ -59,8 +59,11 @@ object GraphicEq {
         else -> "${"%.1f".format(java.util.Locale.US, hz)} Hz"
     }
 
-    /** Half-dB steps within the fader range, which also makes it easy to land on exactly zero. */
+    /** Half-dB steps within the fader range, for dragging, which also makes it easy to land on exactly zero. */
     fun snap(db: Double): Double = (round(db * 2) / 2).coerceIn(-MAX_DB, MAX_DB)
+
+    /** Tenth-dB steps within the fader range, for the − and + keys' fine adjustment (user decision). */
+    fun snapFine(db: Double): Double = (round(db * 10) / 10).coerceIn(-MAX_DB, MAX_DB)
 
     /**
      * How far a stored fader change can reach. Twice a fader's travel, so a fader resting on a preset
@@ -68,8 +71,8 @@ object GraphicEq {
      */
     const val MAX_CHANGE_DB = MAX_DB * 2
 
-    /** Rounds a stored fader change to the half dB, within [MAX_CHANGE_DB]. */
-    fun snapChange(db: Double): Double = (round(db * 2) / 2).coerceIn(-MAX_CHANGE_DB, MAX_CHANGE_DB)
+    /** Rounds a stored fader change to the tenth of a dB, the keys' step, within [MAX_CHANGE_DB]. */
+    fun snapChange(db: Double): Double = (round(db * 10) / 10).coerceIn(-MAX_CHANGE_DB, MAX_CHANGE_DB)
 
     /** Straight-line interpolation on a log frequency axis, held flat beyond either end. */
     internal fun interpolate(points: List<Pair<Double, Double>>, freq: Double): Double {

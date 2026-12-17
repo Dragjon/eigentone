@@ -223,16 +223,20 @@ private fun Choose(
     SettingsSection(stringResource(if (choosingFirst) R.string.ui_choose_a else R.string.ui_choose_b)) {
         @Composable
         fun Option(id: String, name: String) {
+            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .selectable(
                         selected = (if (choosingFirst) firstId else secondId) == id,
+                        interactionSource = press,
+                        indication = null,
                         role = Role.RadioButton,
                         onClick = { onPick(id) },
                     )
-                    .padding(horizontal = 8.dp),
+                    .insetPress(press)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = (if (choosingFirst) firstId else secondId) == id, onClick = null, modifier = Modifier.padding(8.dp))

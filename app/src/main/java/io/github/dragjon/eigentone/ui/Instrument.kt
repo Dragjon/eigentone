@@ -1,6 +1,7 @@
 package io.github.dragjon.eigentone.ui
 
 import androidx.compose.animation.togetherWith
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.getValue
 
 import android.content.Context
@@ -80,6 +81,9 @@ fun ToolScreen(
         Modifier
             .fillMaxSize()
             .background(Palette.Background)
+            // What a menu opened here frosts beneath it. The app's pages are hidden under a tool, so without this a
+            // menu had nothing to blur and showed as no background at all (tester feedback).
+            .hazeSource(GlassHaze, GLASS_TOOL_Z)
             .imePadding(),
     ) {
         Column(

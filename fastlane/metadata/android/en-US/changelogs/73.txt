@@ -1,0 +1,7 @@
+- Volume in 1% steps from the strip's drawer
+- Safe volume: how loud it is at your ears and for how long it's safe
+- Layer an app's preset over your device's
+- Room and car measurement aims for a preferred balance
+- Compressor: set all bands at once
+- Balance is kept per device
+- Fixes for effects lost after calls, and more

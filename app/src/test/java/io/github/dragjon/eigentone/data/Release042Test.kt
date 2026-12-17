@@ -40,6 +40,16 @@ class Release042Test {
     }
 
     @Test
+    fun `discarding device settings leaves an assignment made since alone`() {
+        val before = AppState()
+        val saved = DeviceSettings.of(before)
+        // Quiet listening waits in a draft, then a preset is assigned, which is kept at once.
+        val after = before.copy(loudness = true, outputProfiles = mapOf("Wired" to "user:a"))
+        assertEquals(listOf(DeviceSettings.Part.QUIET), DeviceSettings.of(after).changedParts(saved))
+        assertEquals(mapOf("Wired" to "user:a"), saved.applyTo(after).outputProfiles)
+    }
+
+    @Test
     fun `seed schemes keep text readable on the page`() {
         for (seed in SeedScheme.SWATCHES) {
             for (dark in listOf(false, true)) {

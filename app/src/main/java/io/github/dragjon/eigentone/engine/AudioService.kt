@@ -56,7 +56,7 @@ class AudioService : Service() {
     private val engine = EffectEngine { Repo.status.value = it }
     private lateinit var audioManager: AudioManager
     private val mediaWatcher by lazy { MediaWatcher(this, Repo::onPlayingAppChanged) { Repo.nowPlaying.value = it } }
-    private var lastNotified: Pair<Boolean, String>? = null
+    private var lastNotified: List<Any?>? = null
     private var settleJob: Job? = null
     @Volatile private var outputDeviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 
@@ -76,9 +76,33 @@ class AudioService : Service() {
     }
 
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = onOutputChanged()
-        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = onOutputChanged()
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            onOutputChanged()
+            resyncSoon("output added")
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            onOutputChanged()
+            resyncSoon("output removed")
+        }
     }
+
+    /**
+     * Sends every setting again now and once more after the change has settled, since some phones reset parts of the
+     * effect as sound moves to another output or back from a call, and do it a moment after saying so (issue #5).
+     */
+    private fun resyncSoon(reason: String) {
+        resyncJob?.cancel()
+        resyncJob = scope.launch {
+            engine.resync(reason)
+            delay(RESYNC_SETTLE_MS)
+            engine.resync("$reason, settled")
+        }
+    }
+    private var resyncJob: Job? = null
+
+    /** The phone's audio mode when last checked, so the end of a call can be noticed. */
+    private var lastAudioMode = AudioManager.MODE_NORMAL
 
     override fun onCreate() {
         super.onCreate()
@@ -103,6 +127,11 @@ class AudioService : Service() {
                 .collect { busy -> if (!busy) onOutputChanged() }
         }
 
+        scope.launch {
+            // The notification names the device and the apps, which change without the settings changing.
+            combine(Repo.nowPlaying, Repo.status.map { it.mode to it.announcedApps }, Repo.output) { _, _, _ -> }
+                .collect { if (Repo.state.value.enabled) updateNotification(Repo.state.value) }
+        }
         engine.refreshRequested = { scope.launch { engine.refresh() } }
         scope.launch {
             while (true) {
@@ -112,8 +141,27 @@ class AudioService : Service() {
         }
         scope.launch {
             while (true) {
-                if (Repo.state.value.loudness) Repo.attenuationDb.value = currentAttenuationDb()
-                delay(VOLUME_POLL_MS)
+                // A call hands the sound to the phone app and back, which can reset the effect like an output change.
+                val mode = audioManager.mode
+                if (mode == AudioManager.MODE_NORMAL && lastAudioMode != AudioManager.MODE_NORMAL) resyncSoon("call ended")
+                lastAudioMode = mode
+                val state = Repo.state.value
+                // Volume set between steps belongs to the step it was set on. Changed another way, such as with the
+                // phone's buttons, it's cleared, so the buttons move by Android's own steps from where they land.
+                val trimmed = state.volumeTrimDb < 0.0
+                if (trimmed && audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != state.volumeTrimIndex) {
+                    // Only if the slider hasn't set a new one meanwhile: it sets Android's step first, then its own.
+                    Repo.update {
+                        if (it.volumeTrimIndex == state.volumeTrimIndex && it.volumeTrimDb == state.volumeTrimDb) {
+                            it.copy(volumeTrimDb = 0.0, volumeTrimIndex = -1)
+                        } else {
+                            it
+                        }
+                    }
+                }
+                Repo.attenuationDb.value = currentAttenuationDb() - Repo.state.value.volumeTrimDb.coerceAtMost(0.0)
+                // Checked often while between steps, so a button press is followed at once.
+                delay(if (trimmed) TRIM_POLL_MS else VOLUME_POLL_MS)
             }
         }
         scope.launch {
@@ -219,7 +267,7 @@ class AudioService : Service() {
         val info = detected.info
         outputDeviceType = detected.deviceType
         Repo.output.value = info
-        Repo.update { it.withLegacyEarsMovedTo(info) }
+        Repo.update { it.withLegacyEarsMovedTo(info).withLegacyBalanceMovedTo(info) }
         if (Repo.toolBusy) return
         val state = Repo.state.value
         if (state.lastOutputKey == info.key) return
@@ -252,7 +300,9 @@ class AudioService : Service() {
     private fun updateNotification(state: AppState) {
         // A blind comparison's sound is named after its preset, which would give the answer away.
         if (Repo.comparing.value) return
-        val key = state.bypass to state.current.name
+        val apps = appsUsing(state)
+        val device = Repo.output.value.label
+        val key = listOf(state.bypass, state.current.name, device, apps)
         if (key == lastNotified) return
         lastNotified = key
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(state))
@@ -265,10 +315,22 @@ class AudioService : Service() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val bypassLabel = getString(if (state.bypass) R.string.engine_resume else R.string.widget_bypass)
+        // Laid out as Wavelet's is (user decision, checked against its screenshots): "Eigentone · Speaker" in the
+        // header, then the apps whose sound it's shaping under a bold heading, one to a line when opened, and nothing
+        // else.
+        val apps = appsUsing(state)
+        val list = when {
+            apps.isNotEmpty() -> apps
+            // Global mode reaches every app, but without media access Android won't say which is playing.
+            !io.github.dragjon.eigentone.engine.MediaWatcher.isAllowed(this) && Repo.status.value.sessions.isEmpty() -> listOf(getString(R.string.engine_every_app))
+            else -> listOf(getString(R.string.engine_no_apps))
+        }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_eigentone)
-            .setContentTitle(state.current.name)
-            .setContentText(getString(if (state.bypass) R.string.ui_bypassed else R.string.engine_on))
+            .setSubText(Repo.output.value.label)
+            .setContentTitle(getString(R.string.engine_apps_using))
+            .setContentText(list.joinToString(", "))
+            .setStyle(Notification.BigTextStyle().bigText(list.joinToString(LINE_BREAK)))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -280,6 +342,16 @@ class AudioService : Service() {
             .build()
     }
 
+    /**
+     * The names of the apps whose sound Eigentone is shaping now: the one Android says is playing, and in per-app mode
+     * every app it's attached to. Global mode reaches every app, so there only the playing one can be named.
+     */
+    private fun appsUsing(state: AppState): List<String> {
+        val packages = listOfNotNull(Repo.nowPlaying.value) +
+            if (Repo.status.value.mode == "Per app") Repo.status.value.announcedApps else emptyList()
+        return packages.distinct().map { io.github.dragjon.eigentone.ui.appLabel(this, it) }.distinct()
+    }
+
     private fun servicePending(action: String, code: Int): PendingIntent = PendingIntent.getService(
         this, code,
         Intent(this, AudioService::class.java).setAction(action),
@@ -288,6 +360,8 @@ class AudioService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "engine_status"
+        /** Puts each app on its own line in the opened notification. */
+        private const val LINE_BREAK = "\n"
         private const val OLD_CHANNEL_ID = "engine"
         private const val NOTIFICATION_ID = 1
         // The logo's blue, which Android 13 and older tint the notification's icon with (it was the old amber).
@@ -295,9 +369,11 @@ class AudioService : Service() {
         private const val APPLY_INTERVAL_MS = 30L
         private const val WATCHDOG_INTERVAL_MS = 10_000L
         private const val VOLUME_POLL_MS = 1_000L
+        private const val TRIM_POLL_MS = 250L
+        private const val RESYNC_SETTLE_MS = 1_500L
         private const val SCHEDULE_POLL_MS = 30_000L
         private const val MEDIA_ACCESS_POLL_MS = 15_000L
-        private const val FALLBACK_RANGE_DB = 45.0
+        const val FALLBACK_RANGE_DB = 45.0
         private const val MAX_ATTENUATION_DB = 60.0
         private const val ACTION_NEXT_PRESET = "io.github.dragjon.eigentone.NEXT_PRESET"
         private const val ACTION_TURN_OFF = "io.github.dragjon.eigentone.TURN_OFF"

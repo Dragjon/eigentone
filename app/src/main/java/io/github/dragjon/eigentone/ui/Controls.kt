@@ -358,7 +358,7 @@ private const val LONG_TIP_CHARS = 300
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TipHost(tip: Tip, anchor: @Composable (open: () -> Unit) -> Unit) {
-    val body = stringResource(tip.body)
+    val body = tip.text ?: stringResource(tip.body)
     if (body.length > LONG_TIP_CHARS) {
         var open by remember { mutableStateOf(false) }
         anchor { open = true }
@@ -429,7 +429,8 @@ fun TipOnTap(tip: Tip, modifier: Modifier = Modifier, content: @Composable () ->
 /** Label, info button and an optional current value. Shared by every setting. */
 @Composable
 internal fun SettingLabel(title: String, tip: Tip?, modifier: Modifier = Modifier, color: Color = Palette.Text) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // As tall as its ⓘ whether or not it has one, so a title without one doesn't sit closer to what follows.
+    Row(modifier.heightIn(min = LABEL_HEIGHT_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
             style = MaterialTheme.typography.bodyLarge,
@@ -442,12 +443,14 @@ internal fun SettingLabel(title: String, tip: Tip?, modifier: Modifier = Modifie
 
 @Composable
 fun SwitchSetting(title: String, tip: Tip, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            .toggleable(value = checked, interactionSource = press, indication = null, role = Role.Switch, onValueChange = onChange)
+            .insetPress(press)
+            .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -480,12 +483,14 @@ fun ActionRow(
     danger: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            .clickable(enabled = enabled, interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
+            .insetPress(press)
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -519,16 +524,19 @@ fun ActionRow(
 @Composable
 fun DisclosureRow(label: String, open: Boolean, onToggle: () -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(FOLD_MS, easing = FastOutSlowInEasing), label = "disclosure")
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(KeyShape)
             .clickable(
+                interactionSource = press,
+                indication = null,
                 role = Role.Button,
                 onClickLabel = stringResource(if (open) R.string.ui_fold_close else R.string.ui_fold_open),
             ) { onToggle() }
-            .padding(start = 16.dp, end = 8.dp),
+            .insetPress(press)
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Plain text with a chevron, like every other row; amber stays for what's lit or active.
@@ -559,6 +567,10 @@ fun SliderSetting(
     onFinished: () -> Unit = {},
     /** Where a double tap returns it, such as the value saved in the preset. */
     resetTo: Float = default,
+    /** A quiet button at the end of the detail line, for a shortcut that sets this value, such as from the volume now. */
+    action: String? = null,
+    actionEnabled: Boolean = true,
+    onAction: () -> Unit = {},
 ) {
     val changed = abs(value - default) > (range.endInclusive - range.start) * 0.005f
     // While the handle's held, the number grows a little, as Poweramp's do, so the value being set stands out
@@ -602,7 +614,12 @@ fun SliderSetting(
             resetTo = resetTo,
             onHeld = { held = it },
         )
-        if (detail != null) {
+        if (action != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(detail.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAction, enabled = actionEnabled) { Text(action) }
+            }
+        } else if (detail != null) {
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
         }
     }
@@ -993,3 +1010,42 @@ object Haptics {
         }
     }
 }
+
+/** A title's height: the ⓘ button's, so every title takes the same room. */
+private const val LABEL_HEIGHT_DP = 48
+
+/**
+ * The one way to lay out a block of its own in a section, such as a choice, a chart or a sum, so the spacing is the
+ * same everywhere (tester feedback, more than once): 16 dp at the sides and 12 below. With a [title], or a 48 dp title
+ * row of its own ([header]), 4 above, since the title row's height already holds the rest; without one, 12 above.
+ * Hand-padded blocks fail a test (SpacingRuleTest), so they can't drift apart again.
+ */
+@Composable
+fun SettingBlock(
+    title: String? = null,
+    tip: Tip? = null,
+    header: Boolean = title != null,
+    spacing: androidx.compose.ui.unit.Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = BLOCK_SIDE_DP.dp, end = BLOCK_SIDE_DP.dp, top = if (header) BLOCK_TITLED_TOP_DP.dp else BLOCK_GAP_DP.dp, bottom = BLOCK_GAP_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        if (title != null) SettingLabel(title, tip)
+        content()
+    }
+}
+
+/** A picture straight under the switch it belongs to, such as a curve, with 8 dp above and below (see [SettingBlock]). */
+@Composable
+fun VisualBlock(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = BLOCK_SIDE_DP.dp, vertical = VISUAL_GAP_DP.dp), content = content)
+}
+
+private const val BLOCK_SIDE_DP = 16
+private const val BLOCK_TITLED_TOP_DP = 4
+private const val BLOCK_GAP_DP = 12
+private const val VISUAL_GAP_DP = 8

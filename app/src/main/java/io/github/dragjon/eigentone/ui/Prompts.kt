@@ -262,7 +262,7 @@ fun PerAppSection(state: AppState) {
         }
         val app = playing
         val canAssign = Repo.findPreset(state.current.id) != null
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingBlock(spacing = 8.dp) {
             Text(
                 if (app == null) stringResource(R.string.ui_play_something_to_set_up_its) else stringResource(R.string.ui_last_playing, appLabel(context, app)),
                 style = MaterialTheme.typography.bodyMedium,
@@ -273,6 +273,35 @@ fun PerAppSection(state: AppState) {
                     enabled = canAssign && state.appProfiles[app] != state.current.id,
                     onClick = { Repo.assignToApp(app, state.current.id) },
                 ) { Text(stringResource(R.string.ui_use_for_this_app, state.current.name), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        RowDivider()
+        // Layering keeps the device's preset and adds the app's over it, so an app can be tuned relative to everything
+        // else without losing the headphones' own preset (tester feedback).
+        SwitchSetting(
+            stringResource(R.string.ui_stack_app_presets),
+            Help.stackApps,
+            state.stackAppPresets,
+            detail = stringResource(if (state.stackAppPresets) R.string.ui_stack_app_presets_on else R.string.ui_stack_app_presets_off),
+        ) { Repo.setStacking(it) }
+        if (state.stackAppPresets) {
+            val methods = io.github.dragjon.eigentone.data.StackMethod.entries
+            // Its own row, after a divider, like every other labelled choice (tester feedback).
+            RowDivider()
+            SettingBlock(header = true) {
+                SettingLabel(stringResource(R.string.ui_stack_method), Help.stackMethod)
+                SlidingToggle(
+                    options = methods.map { ToggleOption(stringResource(stackMethodLabel(it))) },
+                    selected = methods.indexOf(state.stackMethod),
+                    onSelect = { i -> Repo.update { it.copy(stackMethod = methods[i]) } },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+                Text(
+                    stringResource(stackMethodDetail(state.stackMethod)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.TextDim,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
         }
         state.appProfiles.forEach { (packageName, presetId) ->
@@ -296,6 +325,18 @@ fun PerAppSection(state: AppState) {
             }
         }
     }
+}
+
+private fun stackMethodLabel(method: io.github.dragjon.eigentone.data.StackMethod): Int = when (method) {
+    io.github.dragjon.eigentone.data.StackMethod.ADD -> R.string.ui_stack_add
+    io.github.dragjon.eigentone.data.StackMethod.SOFTENED -> R.string.ui_stack_softened
+    io.github.dragjon.eigentone.data.StackMethod.LARGER -> R.string.ui_stack_larger
+}
+
+private fun stackMethodDetail(method: io.github.dragjon.eigentone.data.StackMethod): Int = when (method) {
+    io.github.dragjon.eigentone.data.StackMethod.ADD -> R.string.ui_stack_add_detail
+    io.github.dragjon.eigentone.data.StackMethod.SOFTENED -> R.string.ui_stack_softened_detail
+    io.github.dragjon.eigentone.data.StackMethod.LARGER -> R.string.ui_stack_larger_detail
 }
 
 /** What to send when something goes wrong, and anything else that might be interfering. */

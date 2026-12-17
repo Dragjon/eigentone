@@ -40,6 +40,10 @@ object PresetOrganiser {
         return "$wanted $n"
     }
 
+    /** Starred presets first, as the quick switcher lists them, each part keeping its own order (tester feedback). */
+    fun starredFirst(presets: List<Preset>, favorites: Set<String>): List<Preset> =
+        presets.sortedBy { it.id !in favorites }
+
     fun quickKeys(state: AppState, available: List<Preset>): List<Preset> {
         val favourites = available.filter { it.id in state.favorites }
         val own = available.filter { it.id.startsWith("user:") && it.id !in state.favorites }

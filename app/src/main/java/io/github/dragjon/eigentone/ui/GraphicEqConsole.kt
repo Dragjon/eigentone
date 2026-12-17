@@ -105,7 +105,8 @@ import io.github.dragjon.eigentone.dsp.GraphicEq
 import io.github.dragjon.eigentone.dsp.ShapeLibrary
 import java.util.Locale
 
-private const val STEP_DB = 0.5
+/** The − and + keys fine-tune in tenths, finer than a drag's half dB, as the Parametric gain does (user decision). */
+private const val STEP_DB = 0.1
 
 /** A small two-way switch shown as icons, each named for screen readers. */
 @Composable
@@ -333,7 +334,7 @@ fun GraphicEqConsole(tone: Tone, presetId: String, onBrowseShapes: () -> Unit, o
             }
             Spacer(Modifier.weight(0.15f))
             fun nudge(by: Double) {
-                editFaders(faders, faders.toMutableList().also { it[band] = GraphicEq.snap(it[band] + by) })
+                editFaders(faders, faders.toMutableList().also { it[band] = GraphicEq.snapFine(it[band] + by) }, fine = true)
                 Repo.commit()
             }
             // Each key is dimmed at the end of the fader's travel, where a press would do nothing, and while no
@@ -352,7 +353,7 @@ fun GraphicEqConsole(tone: Tone, presetId: String, onBrowseShapes: () -> Unit, o
         RowDivider()
 
         if (Disclosure.bandCount(appState)) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_bands), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.graphicBands)
@@ -392,10 +393,12 @@ fun GraphicEqConsole(tone: Tone, presetId: String, onBrowseShapes: () -> Unit, o
             ) {
                 GraphicEq.shapes.forEach { shape ->
                     val shapeGains = GraphicEq.apply(shape, bands)
+                    val on = shapeGains == gains
                     FilterChip(
-                        selected = shapeGains == gains,
+                        selected = on,
+                        // Tapping the shape in place again takes it off, back to flat faders (user decision).
                         onClick = {
-                            Repo.editTone { it.withShape(shape.name, shapeGains, bands) }
+                            Repo.editTone { if (on) it.withShape(Tone.FLAT_LABEL, List(bands) { 0.0 }, bands) else it.withShape(shape.name, shapeGains, bands) }
                             Repo.commit()
                         },
                         label = { Text(shape.name, maxLines = 1) },
@@ -1038,7 +1041,7 @@ fun ExpandedFaders(onClose: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             fun nudge(by: Double) {
-                editFaders(faders, faders.toMutableList().also { it[band] = GraphicEq.snap(it[band] + by) })
+                editFaders(faders, faders.toMutableList().also { it[band] = GraphicEq.snapFine(it[band] + by) }, fine = true)
                 Repo.commit()
             }
             val canLower = picked && faders[band] > -GraphicEq.MAX_DB
@@ -1094,31 +1097,31 @@ private fun rememberFaderBase(preset: Preset, bands: Int): List<Double> {
  * Stores a move of the faders, given in what they show, as the change on top of the preset. Reads the
  * preset fresh, so a gesture that outlives a recomposition still works from the current sound.
  */
-private fun editFaders(before: List<Double>, moved: List<Double>) {
+private fun editFaders(before: List<Double>, moved: List<Double>, fine: Boolean = false) {
     val bands = moved.size
     val base = FaderLayer.base(Repo.state.value.current, bands)
     Repo.editTone {
         val current = GraphicEq.normalized(it.graphicDb, it.graphicBands).let { g ->
             if (g.size == bands) g else GraphicEq.resample(g, g.size, bands)
         }
-        val new = FaderLayer.change(base, before, current, moved)
+        val new = FaderLayer.change(base, before, current, moved, fine)
         it.copy(graphicDb = new, graphicBands = bands, shape = it.shape.takeUnless { GraphicEq.isFlat(new) })
     }
 }
 
 /** A fader's level in the fewest characters: "+3.5", "-2", "0", or whole dB when [decimals] is off. */
 internal fun faderValue(db: Double, decimals: Boolean): String {
-    val r = if (decimals) kotlin.math.round(db * 2) / 2 else kotlin.math.round(db)
+    val r = if (decimals) kotlin.math.round(db * 10) / 10 else kotlin.math.round(db)
     return when {
         r == 0.0 -> "0"
         r == kotlin.math.floor(r) -> String.format(Locale.US, "%+d", r.toInt())
-        else -> String.format(Locale.US, "%+.1f", r)
+        else -> signedDb(r, unit = false)
     }
 }
 
 private const val VALUE_ROW_DP = 13
 
-private fun formatLevel(db: Double) = String.format(Locale.US, "%+.1f dB", db).replace("-0.0", "+0.0")
+private fun formatLevel(db: Double) = signedDb(db)
 private const val DB_GUTTER_DP = 24
 private val LABEL_FREQS = setOf(62.5, 63.0, 250.0, 1000.0, 4000.0, 16000.0)
 

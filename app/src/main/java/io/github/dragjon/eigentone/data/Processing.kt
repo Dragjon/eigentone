@@ -141,10 +141,40 @@ object Processing {
     fun reverbFor(state: AppState, suspended: Boolean): ReverbRoom =
         if (!state.enabled || state.bypass || suspended) ReverbRoom.OFF else state.current.tone.reverb
 
-    /** The preset plus loudness compensation, which follows the volume and the output rather than the preset. */
+    /**
+     * The preset, an app's preset layered over it, and loudness compensation, which follows the volume and the output
+     * rather than the preset.
+     */
     fun effectiveFilters(state: AppState, attenuationDb: Double, outputKey: String = ""): List<Filter> =
-        presetFilters(state.current) +
+        presetFilters(state.current) + layerFilters(state) +
             if (state.loudness) loudnessFilters(attenuationDb, state.loudnessStrengthFor(outputKey), state.usualVolumeDb(outputKey)) else emptyList()
+
+    /**
+     * What the playing app's preset adds over the device's, by [AppState.stackMethod]. Only its curve: its faders,
+     * filters, tone controls and correction, at its own strength. Its compressor, width, reverb and tamers aren't
+     * used, since Android gives Eigentone one of each, so the device's preset keeps those. Adding is exact, so its
+     * filters are used as they are; the other ways need both curves, so they're worked out point by point as one
+     * curve over the device's.
+     */
+    fun layerFilters(state: AppState): List<Filter> {
+        val layer = state.appLayer() ?: return emptyList()
+        val own = presetFilters(layer).filter { it.enabled }
+        if (state.stackMethod == StackMethod.ADD) return own.map { it.copy(id = LAYER_ID_OFFSET - kotlin.math.abs(it.id)) }
+        val base = presetFilters(state.current)
+        val points = List(LAYER_POINTS + 1) { i ->
+            val hz = Eq.logFreq(i.toDouble() / LAYER_POINTS)
+            val device = Eq.curveDb(base, hz)
+            ShapePoint(hz, state.stackMethod.combine(device, Eq.curveDb(own, hz)) - device)
+        }
+        return curveFilter(LAYER_CURVE_ID, points)
+    }
+
+    /** What the playing app's preset adds to the level, combined with the device preset's the same way as the curve. */
+    fun layerLevelDb(state: AppState): Double {
+        val layer = state.appLayer() ?: return 0.0
+        val device = preampOf(state.current)
+        return state.stackMethod.combine(device, preampOf(layer)) - device
+    }
 
     /**
      * A preset's level belongs to its correction, so turning the correction down takes the matching
@@ -152,9 +182,9 @@ object Processing {
      */
     fun preampOf(preset: Preset): Double = preset.preampDb * preset.tone.correction
 
-    /** The level going into the EQ for this preset, including any preview trim. */
-    fun inputOf(preset: Preset, filters: List<Filter>, autoHeadroom: Boolean): Double =
-        Eq.inputGainDb(filters, preampOf(preset), autoHeadroom) + preset.tone.trimDb
+    /** The level going into the EQ for this preset, including any preview trim and an app preset's level over it. */
+    fun inputOf(preset: Preset, filters: List<Filter>, autoHeadroom: Boolean, layerDb: Double = 0.0): Double =
+        Eq.inputGainDb(filters, preampOf(preset) + layerDb, autoHeadroom) + preset.tone.trimDb
 
     private fun curveFilter(id: Int, points: List<ShapePoint>, scale: Double = 1.0): List<Filter> =
         if (points.isEmpty() || scale == 0.0) {
@@ -267,7 +297,10 @@ object Processing {
         outputKey: String = "",
     ): ProcessingTarget {
         val filters = effectiveFilters(state, attenuationDb, outputKey)
-        val input = inputOf(state.current, filters, state.autoHeadroom)
+        val layerDb = layerLevelDb(state)
+        // The volume between Android's steps. It's volume, not part of the sound, so Bypass keeps it too.
+        val volume = state.volumeTrimDb.coerceAtMost(0.0)
+        val input = inputOf(state.current, filters, state.autoHeadroom, layerDb)
         val night = if (scheduledNight) maxOf(state.nightMode, state.nightSchedule.amount) else state.nightMode
         val dynamics = Dynamics.resolve(night, state.leveller, state.current.tone.compressor)
         if (!state.bypass) {
@@ -277,10 +310,10 @@ object Processing {
             val shared = if (channels == null) {
                 input
             } else {
-                min(inputOf(state.current, left, state.autoHeadroom), inputOf(state.current, right, state.autoHeadroom))
+                min(inputOf(state.current, left, state.autoHeadroom, layerDb), inputOf(state.current, right, state.autoHeadroom, layerDb))
             }
             return ProcessingTarget(
-                left, shared, state.limiter,
+                left, shared + volume, state.limiter,
                 nightMode = night,
                 effectEnabled = true,
                 limiterThresholdDb = state.limiterThresholdDb,
@@ -300,13 +333,14 @@ object Processing {
             )
         }
         if (!state.matchBypass) {
-            return ProcessingTarget(emptyList(), 0.0, limiter = false, nightMode = 0.0, effectEnabled = false)
+            // Still on while the volume sits between steps, only to turn it down; otherwise out of the way entirely.
+            return ProcessingTarget(emptyList(), volume, limiter = false, nightMode = 0.0, effectEnabled = volume < 0.0)
         }
         // Flat sound at about the same loudness as the EQ, so comparisons aren't swayed by volume.
         // Never boosted, because a flat signal already peaks at full scale.
         return ProcessingTarget(
             filters = emptyList(),
-            inputDb = min(0.0, estimatedLoudnessDb(filters, input, dynamics)),
+            inputDb = min(0.0, estimatedLoudnessDb(filters, input, dynamics)) + volume,
             limiter = state.limiter,
             nightMode = 0.0,
             effectEnabled = true,
@@ -329,7 +363,8 @@ object Processing {
         return 10 * log10(weighted / total)
     }
 
-    private fun aWeightDb(f: Double): Double {
+    /** How much the ear counts each frequency for loudness and for hearing risk, in dB: A-weighting, IEC 61672. */
+    fun aWeightDb(f: Double): Double {
         val f2 = f * f
         val numerator = 12194.0 * 12194.0 * f2 * f2
         val denominator = (f2 + 20.6 * 20.6) *
@@ -350,4 +385,9 @@ object Processing {
     private const val TARGET_CURVE_ID = -104
     private const val EAR_CURVE_ID = -102
     private const val WIDTH_CURVE_ID = -103
+    private const val LAYER_CURVE_ID = -105
+    /** An app preset's own filters get ids below this, so they never share one with the device preset's. */
+    private const val LAYER_ID_OFFSET = -1000
+    /** How finely a combined layer is worked out: a 24th of an octave across the range. */
+    private const val LAYER_POINTS = 240
 }

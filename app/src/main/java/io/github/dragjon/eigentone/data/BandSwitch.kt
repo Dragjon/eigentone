@@ -20,6 +20,16 @@ object BandSwitch {
         val from = tone.graphicBands
         if (from == to) return tone
         val gains = GraphicEq.normalized(tone.graphicDb, from)
+        // Back to the fewer faders it came from, untouched since: those exact faders, not a resampled copy, which
+        // rounds a little each way and showed a round trip as an unsaved edit (tester feedback).
+        val origin = tone.graphicDetail?.takeIf { it.bands == to && to < from && it.gains.size == to }
+        if (origin != null) {
+            val spread = GraphicEq.resample(origin.gains, to, from)
+            if (gains.indices.all { abs(gains[it] - spread[it]) <= TOUCHED_DB }) {
+                val kept = tone.shape?.let { shape -> if (shape.faders == gains) shape.copy(faders = origin.gains) else shape }
+                return tone.copy(graphicDb = origin.gains, graphicBands = to, shape = kept, graphicDetail = null)
+            }
+        }
         val finest = finest(tone.graphicDetail, gains, from)
         val moved = if (finest.bands == to) finest.gains else GraphicEq.resample(finest.gains, finest.bands, to)
         // Changing the layout isn't an edit, so an unedited shape stays that way.
@@ -28,7 +38,13 @@ object BandSwitch {
             graphicDb = moved,
             graphicBands = to,
             shape = kept,
-            graphicDetail = finest.takeIf { it.bands > to && !GraphicEq.isFlat(it.gains) },
+            graphicDetail = when {
+                finest.bands > to && !GraphicEq.isFlat(finest.gains) -> finest
+                // Going to more faders from these: kept so coming back returns them exactly. Ignored as detail,
+                // since it's coarser than what shows.
+                to > from && finest.bands == from && !GraphicEq.isFlat(gains) -> FaderDetail(from, gains)
+                else -> null
+            },
         )
     }
 

@@ -178,7 +178,13 @@ private fun BoxScope.MenuSurface(menu: MenuEntry, layer: MenuLayer) {
                 return@layout
             }
             // Under the control where there's room, over it where there isn't, and never off the side of the screen.
-            val x = (a.left.toInt() - room).coerceIn(0, (constraints.maxWidth - w).coerceAtLeast(0))
+            // Starts at the control's left edge, or ends at its right edge when that would run past the screen's
+            // margin, so a menu under a control on the right lines up with it rather than with the screen's edge
+            // (tester feedback: Compare curves' second picker).
+            val fromLeft = a.left.toInt() - room
+            val fromRight = a.right.toInt() + room - w
+            val x = (if (fromLeft + w <= constraints.maxWidth - margin + room) fromLeft else fromRight)
+                .coerceIn(0, (constraints.maxWidth - w).coerceAtLeast(0))
             val fitsBelow = a.bottom + h <= constraints.maxHeight - margin
             val fitsAbove = a.top - h >= margin
             menu.below = fitsBelow || !fitsAbove

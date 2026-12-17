@@ -319,7 +319,7 @@ private fun ChangeCurve(change: List<Double>) {
     val labelStyle = ChartLabel.copy(color = Palette.TextDim)
     val freqs = Refiner.FREQS
     val description = freqs.indices.filter { change[it] != 0.0 }.joinToString {
-        "${GraphicEq.formatFrequency(freqs[it])} ${String.format(Locale.US, "%+.1f dB", change[it])}"
+        "${GraphicEq.formatFrequency(freqs[it])} ${signedDb(change[it])}"
     }
     Canvas(
         Modifier
@@ -369,7 +369,7 @@ private fun ChangeCurve(change: List<Double>) {
             change.indices.maxByOrNull { change[it] }?.takeIf { change[it] > 0 },
             change.indices.minByOrNull { change[it] }?.takeIf { change[it] < 0 },
         ).forEach { i ->
-            val measured = measurer.measure(String.format(Locale.US, "%+.1f", change[i]), labelStyle.copy(color = Palette.Lit))
+            val measured = measurer.measure(signedDb(change[i], unit = false), labelStyle.copy(color = Palette.Lit))
             val y = yOf(change[i]) + if (change[i] > 0) -measured.size.height - 2.dp.toPx() else 2.dp.toPx()
             drawText(measured, topLeft = Offset((xOf(freqs[i]) - measured.size.width / 2).coerceIn(0f, size.width - measured.size.width), y.coerceIn(0f, size.height - measured.size.height)))
         }

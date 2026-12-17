@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.composed
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.animation.core.LinearEasing
@@ -132,6 +134,7 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
     // The open drawer lies over the page rather than pushing it down, so the page holds still and isn't
     // laid out and redrawn on every frame while the drawer moves. The strip only ever takes its closed height.
     val closedHeight = remember { intArrayOf(0) }
+    val stripPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     SharedTransitionLayout(
         Modifier
             .fillMaxWidth()
@@ -177,10 +180,15 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
             .clickable(
+                interactionSource = stripPress,
+                indication = null,
                 role = Role.Button,
                 onClickLabel = stringResource(if (expanded) R.string.ui_strip_hide else R.string.ui_strip_show),
             ) { StripDrawer.open = !expanded }
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            // Rounded all round, open or shut, rather than taking the strip's corners on top and square ones where the
+            // drawer begins (tester feedback). See the press rule in Keys.kt.
+            .insetPress(stripPress, concentric(STRIP_RADIUS_DP, ROW_PRESS_INSET_DP))
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -359,6 +367,10 @@ private const val STRIP_INSET_BOTTOM_DP = 4
 private const val STRIP_REST_SHADOW_DP = 0f
 // The tab bar's shape, so the strip and the tab bar read as a pair (user decision).
 private val StripShape = TabPillShape
+private const val STRIP_RADIUS_DP = 24
+
+/** The drawer's rows sit 8 dp in from the strip's edges, so their corners run parallel to its. */
+private val DrawerRowShape = concentric(STRIP_RADIUS_DP, 8)
 
 /** The icons travel on the same curve and timing as the drawer that carries them. */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -368,6 +380,30 @@ private val stripBounds = androidx.compose.animation.BoundsTransform { _, _ -> t
 object StripDrawer {
     var open by mutableStateOf(false)
     var bounds by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+
+    /**
+     * A control under the drawer that it shouldn't stop partway across, in root coordinates. The drawer's height
+     * depends on how many rows it has, and stopping a little short of a control's foot left a sliver of its outline
+     * showing below the drawer (tester feedback).
+     */
+    var cover by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+}
+
+/** Marks a control the strip's open drawer should cover whole, or not reach, rather than end across. */
+fun Modifier.stripCover(): Modifier = composed {
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { StripDrawer.cover = null } }
+    onGloballyPositioned { StripDrawer.cover = it.boundsInRoot() }
+}
+
+/**
+ * How tall the drawer should be when its top is at [topPx] and its rows need [naturalPx]: taller, to clear [cover]
+ * by [marginPx], if it would otherwise end within that margin of it or across it. Pure, so it can be followed.
+ */
+internal fun drawerHeightPx(topPx: Float, naturalPx: Int, cover: androidx.compose.ui.geometry.Rect?, marginPx: Float): Int {
+    if (cover == null || topPx.isNaN() || cover.top < topPx) return naturalPx
+    val bottom = topPx + naturalPx
+    val endsOnIt = bottom > cover.top - marginPx && bottom < cover.bottom + marginPx
+    return if (endsOnIt) kotlin.math.ceil(cover.bottom + marginPx - topPx).toInt() else naturalPx
 }
 
 /** Opens the setting behind an effect, by its name, from the strip's drawer. */
@@ -385,6 +421,8 @@ private const val NAME_FADE_DP = 20
 private const val STRIP_REHEARSE_DELAY_MS = 1800L
 private const val STRIP_OPEN_HEIGHT_DP = 52
 private const val STRIP_DRAWER_SHADOW_DP = 8
+/** How far past a control the drawer ends when it grows to cover it. */
+private const val COVER_MARGIN_DP = 10
 
 /** The name and its icon are drawn at their open size and shrunk by this while the drawer is shut (12 sp of 16). */
 private const val STRIP_NAME_CLOSED = 0.75f
@@ -429,15 +467,34 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
     val status by Repo.status.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Palette.DrawerText) {
+    // Where the drawer starts on the screen, so it can grow past a control it would otherwise end across.
+    var topPx by remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
+    val coverMargin = with(androidx.compose.ui.platform.LocalDensity.current) { COVER_MARGIN_DP.dp.toPx() }
     Column(
         Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { topPx = it.positionInRoot().y }
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                // Only on the page itself: a control seen in the side by side page slide doesn't count.
+                val cover = StripDrawer.cover?.takeIf { it.left < StripDrawer.bounds.right && it.right > StripDrawer.bounds.left }
+                val height = drawerHeightPx(topPx, placeable.height, cover, coverMargin).coerceIn(constraints.minHeight, constraints.maxHeight)
+                layout(placeable.width, height) { placeable.place(0, 0) }
+            }
             // No colour of its own: the strip's frosted surface carries on behind it, so the drawer is the strip
             // opening (user decision).
             .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
     ) {
         // A faint line where the bar ends and its drawer begins.
         androidx.compose.material3.HorizontalDivider(color = Palette.DrawerText.copy(alpha = 0.18f), modifier = Modifier.padding(bottom = 4.dp))
+        // Volume first, as the thing most often reached for, in 1% steps. It drops in and lifts out first, as the
+        // effects' rows do after it; without it, it sat still while everything around it moved (tester feedback).
+        Box(
+            Modifier.animateEnterExit(
+                enter = slideInVertically(tween(STRIP_MS, easing = LinearOutSlowInEasing)) { -it / 2 } + fadeIn(tween(STRIP_MS)),
+                exit = slideOutVertically(tween(STRIP_MS, easing = LinearOutSlowInEasing)) { -it / 2 } + fadeOut(tween(STRIP_MS / 2)),
+            ),
+        ) { FineVolumeRow(state) }
         if (clipping) {
             Text(
                 stringResource(R.string.ui_clip_risk),
@@ -449,7 +506,7 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
         effects.forEachIndexed { index, effect ->
             val colour = if (effect.on) Palette.DrawerOn else Palette.DrawerDim
             // Each row drops in just after the one above, and lifts out the same way when the drawer closes.
-            val stagger = index * ROW_STAGGER_MS
+            val stagger = (index + 1) * ROW_STAGGER_MS
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -459,7 +516,7 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                             fadeIn(tween(STRIP_MS, delayMillis = stagger)),
                         exit = slideOutVertically(tween(STRIP_MS, easing = LinearOutSlowInEasing)) { -it / 2 } + fadeOut(tween(STRIP_MS / 2)),
                     )
-                    .clip(KeyShape)
+                    .clip(DrawerRowShape)
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_strip_open_setting)) { onOpen(effect.name) }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -505,7 +562,7 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                         enter = fadeIn(tween(STRIP_MS, delayMillis = effects.size * ROW_STAGGER_MS)),
                         exit = fadeOut(tween(STRIP_MS / 2)),
                     )
-                    .clip(KeyShape)
+                    .clip(DrawerRowShape)
                     .clickable(role = Role.Button) {
                         context.startActivity(
                             android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

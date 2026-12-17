@@ -7,7 +7,28 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 > [!NOTE]
 > Every release is a pre-release until the first official one.
 
-**Releases:** [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
+**Releases:** [0.45.0](#0450) · [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
+
+## 0.45.0
+
+- **Volume in 1% steps.** The strip's drawer opens on a volume slider that moves in 1% steps instead of Android's steps, which are about 7% apart. Eigentone turns the sound down between steps, so with Eigentone off the slider moves by Android's steps. The phone's buttons still use Android's steps.
+- **Safe volume.** For headphones and earbuds, the device tab estimates how loud the sound is at your ears, in dBA, and how long a week it's safe to listen at that level, following the World Health Organization's standard. It counts the phone's volume, how loud your headphones get and what Eigentone's sound adds, and a chart shows which ranges of sound raise the level most, with and without Eigentone. Pick your wired model from nearly 400 (data: The Phone Path, CC BY 4.0), let it find them from your correction preset, or adjust the estimate if you know better.
+- **Layer app presets.** An app's preset can be added on top of your device's preset instead of replacing it, so you can tune one app without losing your headphones' own sound. Choose how an overlap counts: Add, Softened or Larger. Comparisons such as Find my sound are heard without the layer.
+- **Better room and car measurement.** Each tone now sweeps a third of an octave and is read the way a real-time analyser does, so one peak or null no longer throws the correction off. The correction aims for the balance listeners prefer rather than a flat line: a car keeps more bass, a room a little more, and both a slightly softer top. It ignores what a phone's microphone can't hear well, uses a cleaner microphone source, and gives car-specific tips.
+- **Compressor: All bands at once.** An All tab sets a setting on bass, mids and treble together, and reads Mixed where they differ. Tapping the chosen style again leaves it.
+- **Balance per device.** Each output keeps its own balance, and it sits with the ear settings on every output. Your old balance moves to the first device you use.
+- **Peak finder on every output**, the phone speaker included, with tips for listening to a speaker.
+- **Tidier choices.** Tapping the chosen shape or room again turns it off, so there's no Off chip. Assigning a preset to a device takes effect at once, with Undo. Starred presets come first in the Presets tab too. Settings shows the app's version beside its title.
+- **A clearer notification.** It names the device, and lists the apps whose sound Eigentone is shaping, one to a line when opened.
+- **Fixes:**
+  - Effects lost after a phone call, or a moment after changing output, are sent again (issue #5). A reset the phone never announces is caught by reading the settings back.
+  - Going back to fewer graphic EQ faders restores the exact faders you had instead of showing them as an unsaved edit, and a fader can now step past a preset's level.
+  - Levels near zero read 0.0 dB instead of −0.0 dB.
+  - The strip's drawer grows to cover a control instead of ending partway across it, and its rows animate in with the volume first.
+  - With unsaved changes to both the preset and the device, one bar offers both instead of two stacked bars.
+  - Taps just beside the tab bar no longer reach buttons under it.
+  - Menus line up with the control they open from, and menus over a tool are frosted instead of having no background.
+  - Press highlights no longer clip the tops of words.
 
 ## 0.44.1
 

@@ -8,9 +8,13 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * Measures a speaker in its room with a microphone, and works out a gentle correction. A sequence of
- * steady tones plays through the speaker while the microphone records. Each tone's level is read with a
- * Goertzel filter, which only hears that one frequency, so room noise at other frequencies doesn't count.
+ * Measures a speaker in its room or car with a microphone, and works out a gentle correction towards a target
+ * listeners prefer there. A sequence of tones plays through the speaker while the microphone records.
+ *
+ * Each tone warbles across its own third of an octave, and is read through a third-octave filter, so each step is
+ * the level of the whole band, as a real-time analyser shows it. A single steady sine per step, as before, sampled
+ * one frequency in each band, and in a car or small room that one frequency often lands on a peak or a null that
+ * its neighbours don't share, which the correction then chased (tester feedback: "very aggressive and kinda wrong").
  *
  * Pure, so it can be tested with made-up recordings. The playing and recording are in RoomMeasurer.
  */
@@ -49,6 +53,29 @@ object RoomMeasurement {
     /** Below this level, relative to the middle, the speaker isn't really playing, so it isn't boosted. */
     private const val RANGE_EDGE_DB = -12.0
 
+    /** How each tone glides: a fifth of a second up and back, a sixth of an octave either side of its step. */
+    private const val WARBLE_HZ = 5.0
+    private const val WARBLE_OCTAVES = 1.0 / 6
+
+    /** A third-octave band-pass. */
+    private const val BAND_Q = 4.32
+
+    /** How long the band filter runs before it's read, a few of its time constants at 25 Hz. */
+    private const val SETTLE_MS = 100
+
+    // The targets, see targetDb.
+    private const val CAR_BASS_DB = 8.0
+    private const val CAR_BASS_HZ = 80.0
+    private const val ROOM_BASS_DB = 4.0
+    private const val ROOM_BASS_HZ = 100.0
+    private const val TREBLE_TILT_DB = -2.0
+    private const val TILT_FROM_HZ = 1000.0
+    private const val TILT_TO_HZ = 10000.0
+
+    /** What a phone's own microphone hears reliably, see correction. */
+    const val PHONE_MIC_LOWEST_HZ = 100.0
+    const val PHONE_MIC_HIGHEST_HZ = 6400.0
+
     fun msToFrames(ms: Int) = SAMPLE_RATE * ms / 1000
 
     /** Where each tone starts in the sequence, in frames. */
@@ -61,16 +88,54 @@ object RoomMeasurement {
     fun signal(): FloatArray {
         val out = FloatArray(totalFrames)
         val amplitude = 10.0.pow(TONE_DB / 20)
-        fun tone(start: Int, frames: Int, hz: Double) {
-            val fade = msToFrames(10)
-            for (i in 0 until frames) {
-                val envelope = minOf(1.0, minOf(i, frames - i).toDouble() / fade)
-                out[start + i] = (amplitude * envelope * kotlin.math.sin(2 * PI * hz * i / SAMPLE_RATE)).toFloat()
-            }
-        }
-        tone(msToFrames(QUIET_MS), msToFrames(MARKER_MS), MARKER_HZ)
-        FREQS.forEachIndexed { i, hz -> tone(toneStart(i), msToFrames(TONE_MS), hz) }
+        // The marker is a steady sine, since it's only there to be found in time.
+        writeTone(out, msToFrames(QUIET_MS), msToFrames(MARKER_MS), MARKER_HZ, amplitude, warble = false)
+        FREQS.forEachIndexed { i, hz -> writeTone(out, toneStart(i), msToFrames(TONE_MS), hz, amplitude, warble = true) }
         return out
+    }
+
+    /**
+     * Adds one tone to [out]. A warbling one glides up and down across the third of an octave around [hz], several
+     * times while it's read, so it sounds the whole band rather than one spot in it.
+     */
+    fun writeTone(out: FloatArray, start: Int, frames: Int, hz: Double, amplitude: Double, warble: Boolean) {
+        val fade = msToFrames(10)
+        var phase = 0.0
+        for (i in 0 until frames) {
+            if (start + i !in out.indices) break
+            val envelope = minOf(1.0, minOf(i, frames - i).toDouble() / fade)
+            val glide = if (warble) kotlin.math.sin(2 * PI * WARBLE_HZ * i / SAMPLE_RATE) * WARBLE_OCTAVES else 0.0
+            phase += 2 * PI * hz * 2.0.pow(glide) / SAMPLE_RATE
+            out[start + i] += (amplitude * envelope * kotlin.math.sin(phase)).toFloat()
+        }
+    }
+
+    /**
+     * The level of the third of an octave around [hz] in a stretch of recording, in dB of full scale, so a full-scale
+     * sine at [hz] reads 0 dB. The filter runs from a little before the stretch, so it has settled when reading starts.
+     */
+    fun bandLevelDb(samples: FloatArray, from: Int, frames: Int, hz: Double): Double {
+        val start = from.coerceIn(0, samples.size)
+        val end = (start + frames).coerceAtMost(samples.size)
+        if (end <= start) return -200.0
+        // A band-pass with 0 dB at its centre, as wide as a third of an octave (RBJ's cookbook).
+        val w = 2 * PI * hz / SAMPLE_RATE
+        val alpha = kotlin.math.sin(w) / (2 * BAND_Q)
+        val a0 = 1 + alpha
+        val b0 = alpha / a0
+        val b2 = -alpha / a0
+        val a1 = -2 * cos(w) / a0
+        val a2 = (1 - alpha) / a0
+        var x1 = 0.0; var x2 = 0.0; var y1 = 0.0; var y2 = 0.0
+        var sum = 0.0
+        for (i in (start - msToFrames(SETTLE_MS)).coerceAtLeast(0) until end) {
+            val x = samples[i].toDouble()
+            val y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2
+            x2 = x1; x1 = x; y2 = y1; y1 = y
+            if (i >= start) sum += y * y
+        }
+        val rms = sqrt(sum / (end - start))
+        return 20 * log10(max(rms * sqrt(2.0), 1e-10))
     }
 
     /** The level of one frequency in a stretch of recording, in dB of full scale. */
@@ -121,11 +186,11 @@ object RoomMeasurement {
     fun read(recording: FloatArray, delay: Int): Reading {
         val read = msToFrames(READ_MS)
         val levels = FREQS.mapIndexed { i, hz ->
-            levelDb(recording, toneStart(i) + delay + msToFrames(READ_FROM_MS), read, hz)
+            bandLevelDb(recording, toneStart(i) + delay + msToFrames(READ_FROM_MS), read, hz)
         }
         // Read over the same length as the tones, at a few places in the quiet, keeping the loudest.
-        val quietStarts = (0..(msToFrames(QUIET_MS - 100) - read) step (read / 2)).toList()
-        val noise = FREQS.map { hz -> quietStarts.maxOf { levelDb(recording, it, read, hz) } }
+        val quietStarts = (msToFrames(SETTLE_MS)..(msToFrames(QUIET_MS - 100) - read) step (read / 2)).toList()
+        val noise = FREQS.map { hz -> quietStarts.maxOf { bandLevelDb(recording, it, read, hz) } }
         return Reading(levels, noise)
     }
 
@@ -164,20 +229,50 @@ object RoomMeasurement {
     /** True when too little was heard to correct anything, so the result shouldn't be offered. */
     fun tooQuiet(reading: Reading): Boolean = trusted(reading).count { it } < FREQS.size / 2
 
+    /** Where the speaker is, which decides what it's aimed at. */
+    enum class Place { ROOM, CAR }
+
     /**
-     * A gentle correction towards a flat response. Peaks are cut, dips are lifted only a little, and
-     * nothing is boosted where the speaker can't really play, such as deep bass from a small speaker.
+     * The response listeners prefer at the seat, in dB, against which the measurement is corrected. Not flat:
+     *
+     * - In a car, listeners chose about 10 dB more bass than flat and 2 dB less treble (Dennis, "In-Vehicle Audio System
+     *   Sound Quality Preference Study", AES 139, 2015), and a closed cabin already lifts the deep bass by itself. A
+     *   flat aim cut that lift away, by up to 12 dB, which is what made the old correction thin and aggressive. 8 dB is
+     *   used rather than 10, since the bass felt through the seat while driving lowers the preferred amount by up to
+     *   3 dB (Harman's whole-body vibration study), and a measured cabin that has more is still left a little extra.
+     * - In a room, listeners prefer a gentler rise in the bass and a slight fall in the treble (Olive, Welti and
+     *   McMullin, AES 135, 2013), as a good speaker measures from the seat.
      */
-    fun correction(reading: Reading): List<ShapePoint> {
+    fun targetDb(hz: Double, place: Place): Double {
+        val (bassDb, bassHz) = if (place == Place.CAR) CAR_BASS_DB to CAR_BASS_HZ else ROOM_BASS_DB to ROOM_BASS_HZ
+        // A gentle shelf: the whole lift well below its corner, half of it at the corner.
+        val bass = bassDb / (1 + (hz / bassHz).pow(2))
+        val tilt = TREBLE_TILT_DB * (log10(hz / TILT_FROM_HZ) / log10(TILT_TO_HZ / TILT_FROM_HZ)).coerceIn(0.0, 1.0)
+        return bass + tilt
+    }
+
+    /**
+     * A gentle correction towards [place]'s target. Peaks are cut, dips are lifted only a little, and nothing is
+     * boosted where the speaker can't really play, such as deep bass from a small speaker. With the phone's own
+     * microphone ([phoneMic]), only what it hears reliably is corrected: Android asks phones to keep the recording
+     * this uses flat within 3 dB from 100 Hz to 4 kHz, and most stay usable a little above that, but below 100 Hz
+     * they roll off steeply, which read as missing bass and asked for boosts the speaker didn't need.
+     */
+    fun correction(reading: Reading, place: Place = Place.ROOM, phoneMic: Boolean = false): List<ShapePoint> {
         val response = response(reading)
         val inRange = response.map { it != null && it >= RANGE_EDGE_DB }
         val lowest = inRange.indexOfFirst { it }
         val highest = inRange.indexOfLast { it }
+        // How far each band is from the target, levelled so the middle reads 0 dB, as the measurement is.
+        val off = FREQS.indices.map { i -> response[i]?.minus(targetDb(FREQS[i], place)) }
+        val middle = FREQS.indices.filter { FREQS[it] in 200.0..4000.0 }.mapNotNull { off[it] }
+        val level = if (middle.isEmpty()) 0.0 else middle.sorted()[middle.size / 2]
         return FREQS.indices.map { i ->
-            val r = response[i]
+            val o = off[i]
+            val trusted = !phoneMic || FREQS[i] in PHONE_MIC_LOWEST_HZ..PHONE_MIC_HIGHEST_HZ
             val db = when {
-                r == null || lowest < 0 || i < lowest || i > highest -> 0.0
-                else -> (-r).coerceIn(MAX_CUT_DB, MAX_BOOST_DB)
+                o == null || lowest < 0 || i < lowest || i > highest || !trusted -> 0.0
+                else -> (level - o).coerceIn(MAX_CUT_DB, MAX_BOOST_DB)
             }
             ShapePoint(FREQS[i], kotlin.math.round(db * 10) / 10)
         }

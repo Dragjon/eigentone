@@ -203,6 +203,35 @@ enum class FaderView { SCROLL, FULL_SCREEN }
 @Serializable
 enum class ThemeMode { DEVICE, LIGHT, DARK }
 
+/**
+ * How an app's preset combines with the device's while both apply (see [AppState.stackAppPresets]), at each frequency
+ * and for the level. Each is in decibels, which is already "in terms of volume": adding decibels multiplies the
+ * sound's amplitude, which is exactly what two equalisers in a row do to it. What differs is how much of an overlap
+ * counts, where both presets push the same way.
+ */
+@Serializable
+enum class StackMethod {
+    /** Both in full, as two equalisers in a row would be. Two +4 dB bass boosts make +8 dB. */
+    ADD,
+
+    /** Where both push the same way, the smaller push counts half: two +4 dB boosts make +6 dB. Opposite pushes still add. */
+    SOFTENED,
+
+    /** Where both push the same way, only the larger counts: two +4 dB boosts stay +4 dB. Opposite pushes still add. */
+    LARGER,
+    ;
+
+    /** The device's [deviceDb] and the app's [appDb] together. Pure, so it can be tested. */
+    fun combine(deviceDb: Double, appDb: Double): Double {
+        val sameWay = deviceDb * appDb > 0
+        return when {
+            this == ADD || !sameWay -> deviceDb + appDb
+            this == SOFTENED -> deviceDb + appDb - kotlin.math.sign(deviceDb) * minOf(kotlin.math.abs(deviceDb), kotlin.math.abs(appDb)) / 2
+            else -> kotlin.math.sign(deviceDb) * maxOf(kotlin.math.abs(deviceDb), kotlin.math.abs(appDb))
+        }
+    }
+}
+
 @Serializable
 enum class EngineMode(val label: String) {
     AUTO("Auto"),
@@ -220,7 +249,29 @@ data class AppState(
     val autoHeadroom: Boolean = true,
     val limiter: Boolean = true,
     val nightMode: Double = 0.0,
+    /**
+     * How far below Android's own volume step Eigentone takes the sound, in dB (0 or less), for volume in 1% steps.
+     * See [FineVolume]. Belongs to [volumeTrimIndex], the step it was set on: once the volume's changed another way,
+     * such as with the phone's buttons, it no longer applies and is cleared.
+     */
+    val volumeTrimDb: Double = 0.0,
+    val volumeTrimIndex: Int = -1,
+    /**
+     * For Safe volume, by output: what the headphones are, as [HeadphoneLevels.TYPICAL], [HeadphoneLevels.KIDS] or a
+     * model's id. Absent, a wired model is matched from its correction's name.
+     */
+    val headphoneProfiles: Map<String, String> = emptyMap(),
+    /** For Safe volume, by output: how much louder or quieter the person knows the headphones are than estimated. */
+    val headphoneTrims: Map<String, Double> = emptyMap(),
+    /** The phone's voltage at full volume for wired headphones, or 0 to go by the country it's in. */
+    val phoneOutputVolts: Double = 0.0,
+    /** From before balance was per output. Moved by [withLegacyBalanceMovedTo] to the first output seen. */
     val balance: Double = 0.0,
+    /**
+     * Output key to its left and right balance, from -1 (left only) to 1 (right only). Kept per output, since it's
+     * usually set for one pair of headphones that plays louder on one side (tester feedback).
+     */
+    val balances: Map<String, Double> = emptyMap(),
     val lowLatency: Boolean = false,
     /**
      * Fine EQ precision: 256 bands rather than 128, which follows narrow filters about twice as closely but
@@ -245,6 +296,18 @@ data class AppState(
     val customShapes: List<CustomShape> = emptyList(),
     /** App package to preset id. */
     val appProfiles: Map<String, String> = emptyMap(),
+    /**
+     * Layers the playing app's preset over the device's, rather than switching to it, so an app can be tuned relative
+     * to everything else while the headphones keep their own preset (tester feedback). Off, an app's preset replaces
+     * the sound, as before.
+     */
+    val stackAppPresets: Boolean = true,
+    val stackMethod: StackMethod = StackMethod.ADD,
+    /**
+     * The preset of the app playing now, while it's layered over the device's. Never saved: it follows what plays.
+     * Only its saved version is used, so edits waiting on it are heard once they're saved.
+     */
+    @kotlinx.serialization.Transient val appLayerId: String? = null,
     /** One-off prompts already answered, such as the correction offer for one output. */
     val dismissedPrompts: Set<String> = emptySet(),
     val nightSchedule: NightSchedule = NightSchedule(),
@@ -323,6 +386,22 @@ data class AppState(
     /** How much equal loudness to use on this output, falling back to the setting from before it was per output. */
     fun loudnessStrengthFor(outputKey: String): Double = (loudnessStrengths[outputKey] ?: loudnessStrength).coerceIn(0.0, 1.0)
 
+    /** The app's preset layered over the current one now, or null when none is. Not the current one itself, twice. */
+    fun appLayer(): Preset? {
+        if (!stackAppPresets) return null
+        val id = appLayerId?.takeIf { it != current.id } ?: return null
+        return (BuiltIns.all + presets).firstOrNull { it.id == id }
+    }
+
+    /** This output's balance. One saved before balance was per output still applies until it's been moved. */
+    fun balanceFor(outputKey: String): Double = (balances[outputKey] ?: balance).coerceIn(-1.0, 1.0)
+
+    /** Gives a balance from before it was per output to [output], which was playing when it was in use. */
+    fun withLegacyBalanceMovedTo(output: OutputInfo): AppState {
+        if (balance == 0.0) return this
+        return copy(balances = if (output.key in balances) balances else balances + (output.key to balance), balance = 0.0)
+    }
+
     /** This output's correction. A phone speaker can't reach each ear separately, so it never has one. */
     fun earsFor(outputKey: String): EarCorrection? =
         if (Profiles.supportsModes(outputKey)) earCorrections[outputKey] else null
@@ -374,6 +453,7 @@ data class AppState(
             nightSchedule = defaults.nightSchedule,
             leveller = defaults.leveller,
             balance = defaults.balance,
+            balances = defaults.balances,
             earCorrections = defaults.earCorrections,
             earCorrection = defaults.earCorrection,
             compressor = defaults.compressor,

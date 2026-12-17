@@ -102,6 +102,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -168,6 +169,7 @@ import io.github.dragjon.eigentone.data.ListeningMode
 import io.github.dragjon.eigentone.data.Preset
 import io.github.dragjon.eigentone.data.Processing
 import io.github.dragjon.eigentone.data.Profiles
+import io.github.dragjon.eigentone.data.PresetSame
 import io.github.dragjon.eigentone.data.Repo
 import io.github.dragjon.eigentone.data.ReverbRoom
 import io.github.dragjon.eigentone.data.EqualLoudness
@@ -580,7 +582,6 @@ private fun AppScreen(
         LocalOpenEffect provides { name ->
             val (target, section) = when (name) {
                 "Night", "Level" -> Tab.SYSTEM to R.string.ui_dynamics
-                "Surround" -> Tab.SYSTEM to R.string.ui_stereo
                 "Ears" -> Tab.HEADPHONES to R.string.ui_your_ears
                 "Comp" -> Tab.SOUND to R.string.ui_compressor
                 "Tame" -> Tab.SOUND to R.string.ui_dynamic_eq
@@ -613,8 +614,17 @@ private fun AppScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .padding(top = TAB_BAND_FADE_DP.dp)
+                        // From the pill's top down to the screen's edge, beside and below it, taps stop here rather
+                        // than reaching the page behind, so one that just misses a tab doesn't press a button under
+                        // the bar (tester feedback). The fade above still lets the page be tapped and scrolled.
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
                         .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(start = TAB_PILL_INSET_DP.dp, end = TAB_PILL_INSET_DP.dp, top = TAB_BAND_FADE_DP.dp, bottom = TAB_PILL_GAP_DP.dp),
+                        .padding(start = TAB_PILL_INSET_DP.dp, end = TAB_PILL_INSET_DP.dp, bottom = TAB_PILL_GAP_DP.dp),
                 ) {
                 // Settings lives in the top bar, which leaves the bottom for the four everyday tabs. They share
                 // the width equally, with labels of similar length, so the spacing is even edge to edge.
@@ -859,7 +869,7 @@ private fun AppScreen(
                 val savedVersion = Repo.allPresets(state).firstOrNull { it.id == state.current.id }
                 // Shown as an example while the tour explains it, so that stop has something to point at.
                 val touring = Tour.stop == TourStop.SAVE
-                val unsaved = (savedVersion != null && savedVersion != state.current) || touring
+                val unsaved = PresetSame.edited(savedVersion, state.current) || touring
                 // Kept while the bar slides away, so it leaves showing what it said rather than going blank.
                 var lastSaved by remember { mutableStateOf(savedVersion) }
                 if (unsaved) lastSaved = savedVersion ?: state.current
@@ -879,8 +889,10 @@ private fun AppScreen(
                     verticalArrangement = Arrangement.spacedBy(BAR_GAP_DP.dp),
                 ) {
                     // Rises from the bottom when there's something to save, and sinks back the same way.
+                    // While the preset has changes too, its bar carries both, so there's one bar rather than two
+                    // stacked (tester feedback).
                     AnimatedVisibility(
-                        visible = deviceSaved != null,
+                        visible = deviceSaved != null && !unsaved,
                         enter = slideInVertically(tween(SCREEN_MS, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(SCREEN_MS)),
                         exit = slideOutVertically(tween(SCREEN_MS, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(SCREEN_MS)),
                     ) {
@@ -895,7 +907,7 @@ private fun AppScreen(
                         modifier = Modifier.tourTarget(TourStop.SAVE),
                     ) {
                         Box(Modifier.onSizeChanged { unsavedBarPx = it.height }) {
-                            lastSaved?.let { UnsavedBar(state, it) }
+                            lastSaved?.let { UnsavedBar(state, it, device = deviceSaved) }
                         }
                     }
                 }
@@ -903,8 +915,9 @@ private fun AppScreen(
                 // apart from the bars' own layout and glide to their new place on the bars' own curve and time, so a
                 // bar sliding away carries the message smoothly down rather than dropping it once the bar has gone.
                 val density = androidx.compose.ui.platform.LocalDensity.current
-                val barsPx = (if (deviceSaved != null) deviceBarPx else 0) + (if (unsaved) unsavedBarPx else 0)
-                val barsCount = (if (deviceSaved != null) 1 else 0) + (if (unsaved) 1 else 0)
+                val deviceBarShown = deviceSaved != null && !unsaved
+                val barsPx = (if (deviceBarShown) deviceBarPx else 0) + (if (unsaved) unsavedBarPx else 0)
+                val barsCount = (if (deviceBarShown) 1 else 0) + (if (unsaved) 1 else 0)
                 val noticeLift by androidx.compose.animation.core.animateDpAsState(
                     with(density) { barsPx.toDp() } + BAR_GAP_DP.dp * barsCount,
                     tween(SCREEN_MS, easing = FastOutSlowInEasing),
@@ -1079,17 +1092,28 @@ private fun TopBar(
                 )
                 // Left out with Large or Larger text, where there's no room for it beside the name (tester feedback).
                 if (version.isNotEmpty() && state.textScale <= 1.0) {
+                    // Shown whole or not at all: where the bar is tight it shrinks a little, and if it still doesn't
+                    // fit it's hidden, rather than clipped to a wrong-looking "0.44." (tester feedback).
+                    val full = MaterialTheme.typography.labelMedium.fontSize
+                    var scale by remember(version) { mutableFloatStateOf(1f) }
+                    var fits by remember(version) { mutableStateOf(true) }
                     Text(
                         version,
-                        style = Readout.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
+                        style = Readout.copy(fontSize = full * scale),
                         color = Palette.TextDim,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Clip,
+                        onTextLayout = { layout ->
+                            if (layout.hasVisualOverflow) {
+                                if (scale > VERSION_MIN_SCALE) scale = (scale - VERSION_SCALE_STEP).coerceAtLeast(VERSION_MIN_SCALE) else fits = false
+                            }
+                        },
                         modifier = Modifier
                             .alignByBaseline()
                             .weight(1f, fill = false)
-                            .padding(start = 6.dp),
+                            .padding(start = 6.dp)
+                            .graphicsLayer { alpha = if (fits) 1f else 0f },
                     )
                 }
             }
@@ -1180,15 +1204,15 @@ private fun statusLine(state: AppState, status: EngineStatus): String {
     // A preset deleted while in use isn't "edited": there's nothing left to compare it with.
     val name = when (saved) {
         null -> appText(R.string.ui_not_saved, state.current.name)
-        state.current -> state.current.name
-        else -> appText(R.string.ui_edited, state.current.name)
+        else -> if (PresetSame.same(saved, state.current)) state.current.name else appText(R.string.ui_edited, state.current.name)
     }
     return when {
         !state.enabled -> appText(R.string.ui_mode_off)
         status.error != null -> appText(R.string.ui_problem_see_the_system_tab)
         !status.running -> appText(R.string.ui_starting)
         !status.hasControl -> appText(R.string.ui_another_audio_app_has_taken_control)
-        else -> name
+        // An app's preset layered over this one is named after it, so it's plain both are playing.
+        else -> state.appLayer()?.let { appText(R.string.ui_preset_plus_layer, name, it.name) } ?: name
     }
 }
 
@@ -1226,7 +1250,7 @@ private fun EqTab(state: AppState) {
     }
     val savedPreset = Repo.allPresets(state).firstOrNull { it.id == state.current.id }
     val savedCurve = remember(savedPreset, state.current, state.loudness, state.loudnessStrength, attenuation, state.bypass) {
-        savedPreset?.takeIf { it != state.current && !state.bypass }
+        savedPreset?.takeIf { PresetSame.edited(it, state.current) && !state.bypass }
             ?.let { Processing.effectiveFilters(state.copy(current = it), attenuation, Repo.output.value.key) }
     }
     val spectrumState = Repo.spectrum.collectAsStateWithLifecycle()
@@ -1313,7 +1337,7 @@ private fun EqTab(state: AppState) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.End,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().stripCover(),
     ) {
         // Without the mode switch beside it, the analyser is a labelled chip, so it doesn't sit alone as a bare icon.
         if (!showParametric) {
@@ -1506,13 +1530,18 @@ private fun changeSummary(parts: List<Pair<PresetChanges.Part, Int>>): String {
     }
 }
 
-/** Shown while the preset has changes, so they can be kept or dropped without leaving the EQ. */
+/**
+ * Shown while the preset has changes, so they can be kept or dropped without leaving the EQ. With [device], the device
+ * tab's changes waiting too, it carries those as well, and Save and Discard act on both.
+ */
 @Composable
-private fun UnsavedBar(state: AppState, saved: Preset, modifier: Modifier = Modifier) {
+private fun UnsavedBar(state: AppState, saved: Preset, modifier: Modifier = Modifier, device: DeviceSettings? = null) {
     val scope = LocalSnackScope.current
     val snackbar = LocalSnackbar.current
     var naming by remember { mutableStateOf(false) }
     val own = state.presets.any { it.id == saved.id }
+    val output by Repo.output.collectAsStateWithLifecycle()
+    val deviceWords = device?.let { deviceSummary(state, it) }
     Row(
         modifier
             .fillMaxWidth()
@@ -1523,10 +1552,12 @@ private fun UnsavedBar(state: AppState, saved: Preset, modifier: Modifier = Modi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Says what's unsaved, so it's plain what Discard would drop before it's tapped.
-        val changes = changeSummary(remember(saved, state.current) { PresetChanges.of(saved, state.current) })
+        val presetWords = changeSummary(remember(saved, state.current) { PresetChanges.of(saved, state.current) })
+        val changes = listOf(presetWords, deviceWords.orEmpty()).filter { it.isNotEmpty() }.joinToString("; ")
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.ui_unsaved_changes, saved.name),
+                if (device == null) stringResource(R.string.ui_unsaved_changes, saved.name)
+                else stringResource(R.string.ui_unsaved_changes_and_device, saved.name, output.label),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Text,
                 // Two lines, so the preset's name isn't cut to its first letter beside the two keys.
@@ -1545,14 +1576,25 @@ private fun UnsavedBar(state: AppState, saved: Preset, modifier: Modifier = Modi
         }
         TextButton(onClick = {
             Repo.discardEdits()
+            val dropped = if (device != null) Repo.discardDevice() else null
             // Discard is a step in the undo history, so the message can offer it straight back.
-            scope.offerUndo(snackbar, appText(R.string.ui_edits_discarded, saved.name), undo = Repo::undo, redo = Repo::redo)
+            if (dropped == null) {
+                scope.offerUndo(snackbar, appText(R.string.ui_edits_discarded, saved.name), undo = Repo::undo, redo = Repo::redo)
+            } else {
+                scope.offerUndo(
+                    snackbar,
+                    appText(R.string.ui_all_discarded, saved.name),
+                    undo = { Repo.undo(); Repo.restoreDevice(dropped) },
+                    redo = { Repo.redo(); Repo.discardDevice() },
+                )
+            }
         }) { Text(stringResource(R.string.ui_discard)) }
         val view = androidx.compose.ui.platform.LocalView.current
         Button(onClick = {
             if (own) {
                 Haptics.confirm(view)
                 Repo.overwriteCurrent()
+                Repo.saveDevice()
                 // Saving over a preset can be taken back, which leaves the edits waiting to be saved again.
                 scope.offerUndo(
                     snackbar,
@@ -1568,6 +1610,7 @@ private fun UnsavedBar(state: AppState, saved: Preset, modifier: Modifier = Modi
     if (naming) {
         SaveDialog(initial = saved.name, onDismiss = { naming = false }) { name ->
             Repo.saveCurrentAs(name)
+            Repo.saveDevice()
             naming = false
             scope.notify(snackbar, appText(R.string.ui_saved_as, name))
         }
@@ -1613,6 +1656,8 @@ private const val TAB_BAR_PAD_DP = 6
 val GlassHaze = dev.chrisbanes.haze.HazeState()
 internal const val GLASS_PAGE_Z = 0f
 internal const val GLASS_BARS_Z = 1f
+/** A tool's own page, drawn over the app's, so a menu over it frosts the tool rather than the page beneath. */
+internal const val GLASS_TOOL_Z = 2f
 
 /**
  * A surface over the page, frosted as the tab bar is, so the bars, the strip, menus and notes all match it (user
@@ -1722,7 +1767,7 @@ private fun ThemeColourRow(state: AppState) {
         R.string.ui_colour_blue, R.string.ui_colour_teal, R.string.ui_colour_green, R.string.ui_colour_amber,
         R.string.ui_colour_orange, R.string.ui_colour_red, R.string.ui_colour_pink, R.string.ui_colour_purple,
     )
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+    SettingBlock(header = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.ui_theme_colour), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
             InfoButton(Help.themeColour)
@@ -1872,7 +1917,7 @@ private fun ColourSwatch(colour: Color, name: String, selected: Boolean, wallpap
 @Composable
 private fun AccessibilitySection(state: AppState) {
     SettingsSection(stringResource(R.string.ui_accessibility)) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_text_size), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.textSize)
@@ -1916,27 +1961,32 @@ private val TEXT_SCALES = listOf(1.0, 1.15, 1.3)
 /** The hues round the wheel, as the theme would make them, for the hue slider's track. */
 private val RAINBOW: List<Color> = (0..12).map { Color(SeedScheme.fromHue(it * 30f).toInt()) }
 
-/** Shown while the device tab has changes waiting, so they can be kept or put back as a preset's can. */
+/** The device tab's changes waiting to be saved, in a few words, such as "noise mode and quiet listening". */
 @Composable
-private fun DeviceUnsavedBar(state: AppState, saved: DeviceSettings) {
-    val scope = LocalSnackScope.current
-    val snackbar = LocalSnackbar.current
-    val output by Repo.output.collectAsStateWithLifecycle()
+private fun deviceSummary(state: AppState, saved: DeviceSettings): String {
     val parts = remember(saved, state) { DeviceSettings.of(state).changedParts(saved) }
     val words = parts.map {
         when (it) {
-            DeviceSettings.Part.PRESET -> stringResource(R.string.ui_device_changes_preset)
             DeviceSettings.Part.MODE -> stringResource(R.string.ui_device_changes_mode)
             DeviceSettings.Part.AUTO_SWITCH -> stringResource(R.string.ui_device_changes_auto)
             DeviceSettings.Part.EARS -> stringResource(R.string.ui_device_changes_ears)
             DeviceSettings.Part.QUIET -> stringResource(R.string.ui_device_changes_quiet)
         }
     }
-    val summary = when (words.size) {
+    return when (words.size) {
         0 -> ""
         1 -> words[0]
         else -> stringResource(R.string.ui_changes_and, words.dropLast(1).joinToString(", "), words.last())
     }
+}
+
+/** Shown while the device tab has changes waiting, so they can be kept or put back as a preset's can. */
+@Composable
+private fun DeviceUnsavedBar(state: AppState, saved: DeviceSettings) {
+    val scope = LocalSnackScope.current
+    val snackbar = LocalSnackbar.current
+    val output by Repo.output.collectAsStateWithLifecycle()
+    val summary = deviceSummary(state, saved)
     Row(
         Modifier
             .fillMaxWidth()
@@ -2101,9 +2151,7 @@ private fun FilterEditor(filter: Filter, filters: List<Filter>, dynamicPlaced: S
             Repo.commit()
         }
         RowDivider()
-        Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-        ) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_type), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.filterType)
@@ -2125,7 +2173,7 @@ private fun FilterEditor(filter: Filter, filters: List<Filter>, dynamicPlaced: S
             }
         }
         RowDivider()
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_channel), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.channel)
@@ -2150,7 +2198,7 @@ private fun FilterEditor(filter: Filter, filters: List<Filter>, dynamicPlaced: S
         }
         if (filter.type.hasSlope) {
             RowDivider()
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+            SettingBlock(header = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ui_slope), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                     InfoButton(Help.slope)
@@ -2194,7 +2242,7 @@ private fun FilterEditor(filter: Filter, filters: List<Filter>, dynamicPlaced: S
                 range = -Eq.MAX_GAIN.toFloat()..Eq.MAX_GAIN.toFloat(),
                 default = 0f,
                 origin = 0f,
-                onChange = { g -> updateFilter(filter.id) { it.copy(gainDb = g.toDouble()) } },
+                onChange = { g -> updateFilter(filter.id) { it.copy(gainDb = snapDb(g)) } },
                 onFinished = Repo::commit,
             )
         }
@@ -2289,7 +2337,7 @@ private fun qFromPosition(t: Float): Double = Eq.MIN_Q * (Eq.MAX_Q / Eq.MIN_Q).p
 private fun formatHz(hz: Double): String =
     if (hz >= 1000) String.format(Locale.US, "%.2f kHz", hz / 1000) else String.format(Locale.US, "%.0f Hz", hz)
 
-private fun formatDb(db: Double): String = String.format(Locale.US, "%+.1f dB", db)
+private fun formatDb(db: Double): String = signedDb(db)
 
 private fun formatPercent(amount: Double): String = "${(amount * 100).roundToInt()}%"
 
@@ -2342,7 +2390,7 @@ private fun SoundTab(state: AppState) {
             range = -24f..12f,
             default = 0f,
             origin = 0f,
-            onChange = { v -> Repo.edit { it.copy(preampDb = v.toDouble()) } },
+            onChange = { v -> Repo.edit { it.copy(preampDb = snapDb(v)) } },
             onFinished = Repo::commit,
             resetTo = (savedPreset(state)?.preampDb ?: 0.0).toFloat(),
         )
@@ -2425,7 +2473,7 @@ private fun ToneSection(state: AppState, saved: Tone?) {
         ) {
           Column {
             RowDivider()
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+            SettingBlock(header = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ui_bass_character), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                     InfoButton(Help.bassCharacter)
@@ -2510,33 +2558,41 @@ private fun SpaceSection(state: AppState, saved: Tone?) {
     }
 }
 
-/** Stereo settings, which belong to the phone rather than to a preset. */
+/** Stereo settings, which belong to the phone rather than to a preset. Balance is per device, on the device tab. */
 @Composable
 private fun StereoSection(state: AppState) {
     val parts = buildList {
         if (state.useSystemSurround) add(stringResource(R.string.ui_virtual_surround_short))
-        if (kotlin.math.abs(state.balance) > 0.005) add(stringResource(R.string.ui_balance))
     }
     SettingsSection(stringResource(R.string.ui_stereo), summary = foldSummary(parts)) {
         SwitchSetting(stringResource(R.string.ui_use_the_phone_s_virtual_surround), Help.systemSurround, state.useSystemSurround) { on ->
             Repo.update { it.copy(useSystemSurround = on) }
         }
-        RowDivider()
-        SliderSetting(
-            title = stringResource(R.string.ui_balance),
-            tip = Help.balance,
-            readout = when {
-                state.balance < -0.005 -> stringResource(R.string.ui_balance_left, formatPercent(-state.balance))
-                state.balance > 0.005 -> stringResource(R.string.ui_balance_right, formatPercent(state.balance))
-                else -> stringResource(R.string.ui_centre)
-            },
-            value = state.balance.toFloat(),
-            range = -1f..1f,
-            default = 0f,
-            origin = 0f,
-            onChange = { v -> Repo.update { it.copy(balance = v.toDouble()) } },
-        )
     }
+}
+
+/** Left and right, kept for each device, as headphones that play louder on one side need it and nothing else does. */
+@Composable
+private fun BalanceRow(state: AppState, output: io.github.dragjon.eigentone.data.OutputInfo) {
+    val balance = state.balanceFor(output.key)
+    SliderSetting(
+        title = stringResource(R.string.ui_balance),
+        tip = Help.balance,
+        readout = when {
+            balance < -0.005 -> stringResource(R.string.ui_balance_left, formatPercent(-balance))
+            balance > 0.005 -> stringResource(R.string.ui_balance_right, formatPercent(balance))
+            else -> stringResource(R.string.ui_centre)
+        },
+        value = balance.toFloat(),
+        range = -1f..1f,
+        default = 0f,
+        origin = 0f,
+        // Each output keeps its own, as headphones that play louder on one side need it and nothing else does.
+        detail = stringResource(R.string.ui_balance_for_output, output.label),
+        onChange = { v ->
+            Repo.update { it.withLegacyBalanceMovedTo(output).let { s -> s.copy(balances = s.balances + (output.key to v.toDouble())) } }
+        },
+    )
 }
 
 /** Says which apps it really reaches, because Android only allows a reverb on apps that announce their audio. */
@@ -2545,17 +2601,18 @@ private fun StereoSection(state: AppState) {
 private fun ReverbRow(state: AppState, status: EngineStatus, saved: Tone?) {
     val context = LocalContext.current
     val chosen = state.current.tone.reverb
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+    SettingBlock(header = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.ui_reverb), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
             InfoButton(Help.reverb)
         }
+        // No Off chip: with none chosen it's off, and tapping the chosen room again turns it off (user decision).
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReverbRoom.entries.forEach { room ->
+            ReverbRoom.entries.filter { it != ReverbRoom.OFF }.forEach { room ->
                 FilterChip(
                     selected = chosen == room,
                     onClick = {
-                        Repo.editTone { it.copy(reverb = room) }
+                        Repo.editTone { it.copy(reverb = if (chosen == room) ReverbRoom.OFF else room) }
                         Repo.commit()
                     },
                     label = { Text(stringResource(reverbName(room)), maxLines = 1) },
@@ -2784,37 +2841,20 @@ private fun EqualLoudnessRows(state: AppState, attenuation: Double) {
     fun at(hz: Double) = if (added.isEmpty()) 0.0 else GraphicEq.interpolate(added.map { it.hz to it.db }, hz)
     fun setUsual(db: Double) = Repo.editDevice { it.copy(loudnessUsual = it.loudnessUsual + (output.key to db.coerceIn(0.0, USUAL_MAX_DB))) }
 
-    LoudnessGraph(added, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp))
-    Text(
-        if (added.isEmpty()) {
-            stringResource(R.string.ui_loudness_none)
-        } else {
-            stringResource(R.string.ui_loudness_now, formatAmount(quieter), formatDb(at(LOUDNESS_LOW_HZ)), formatDb(at(LOUDNESS_HIGH_HZ)))
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = if (added.isEmpty()) Palette.TextDim else Palette.Text,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    )
-    RowDivider()
-    SliderSetting(
-        title = stringResource(R.string.ui_usual_volume),
-        tip = Help.usualVolume,
-        readout = stringResource(R.string.ui_db_below_full, formatAmount(usual)),
-        value = usual.toFloat(),
-        range = 0f..USUAL_MAX_DB.toFloat(),
-        default = EqualLoudness.DEFAULT_USUAL_DB.toFloat(),
-        detail = stringResource(R.string.ui_usual_volume_for, output.label, formatAmount(attenuation)),
-        onChange = { v -> setUsual(kotlin.math.round(v * 2.0) / 2.0) },
-    )
-    // A row like the others, and only usable when it would change something.
-    RowDivider()
-    ActionRow(
-        stringResource(R.string.ui_use_current_volume),
-        Help.usualVolume,
-        detail = stringResource(R.string.ui_db_below_full, formatAmount(attenuation)),
-        enabled = kotlin.math.abs(usual - attenuation) > 0.25,
-        opens = false,
-    ) { setUsual(kotlin.math.round(attenuation * 2.0) / 2.0) }
+    // What it's adding now, straight under its switch, as ear correction shows its curves, with the same spacing.
+    VisualBlock {
+        LoudnessGraph(added, Modifier)
+        Text(
+            if (added.isEmpty()) {
+                stringResource(R.string.ui_loudness_none)
+            } else {
+                stringResource(R.string.ui_loudness_now, formatAmount(quieter), formatDb(at(LOUDNESS_LOW_HZ)), formatDb(at(LOUDNESS_HIGH_HZ)))
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (added.isEmpty()) Palette.TextDim else Palette.Text,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
     RowDivider()
     SliderSetting(
         title = stringResource(R.string.ui_strength),
@@ -2825,6 +2865,22 @@ private fun EqualLoudnessRows(state: AppState, attenuation: Double) {
         default = 1f,
         detail = stringResource(R.string.ui_strength_for, output.label),
         onChange = { v -> Repo.editDevice { it.copy(loudnessStrengths = it.loudnessStrengths + (output.key to kotlin.math.round(v * 20.0) / 20.0)) } },
+    )
+    RowDivider()
+    // Setting it from the volume now is part of this setting, so it's a quiet button on it rather than a row of its
+    // own between two sliders (tester feedback), and only usable when it would change something.
+    SliderSetting(
+        title = stringResource(R.string.ui_usual_volume),
+        tip = Help.usualVolume,
+        readout = stringResource(R.string.ui_db_below_full, formatAmount(usual)),
+        value = usual.toFloat(),
+        range = 0f..USUAL_MAX_DB.toFloat(),
+        default = EqualLoudness.DEFAULT_USUAL_DB.toFloat(),
+        detail = stringResource(R.string.ui_usual_volume_for, output.label, formatAmount(attenuation)),
+        onChange = { v -> setUsual(kotlin.math.round(v * 2.0) / 2.0) },
+        action = stringResource(R.string.ui_use_current_volume_short),
+        actionEnabled = kotlin.math.abs(usual - attenuation) > 0.25,
+        onAction = { setUsual(kotlin.math.round(attenuation * 2.0) / 2.0) },
     )
 }
 
@@ -2914,7 +2970,7 @@ private fun LimiterDetails(state: AppState) {
         stringResource(R.string.ui_limiter_ceiling, formatDb(current.ceilingDb)),
         style = MaterialTheme.typography.bodySmall,
         color = Palette.TextDim,
-        modifier = Modifier.padding(horizontal = 16.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
     )
     DisclosureRow(stringResource(R.string.ui_limiter_more), open) { open = !open }
     if (!open) return
@@ -3130,7 +3186,13 @@ private fun HeadphonesTab(state: AppState) {
 
     OutputSection(state, output.key, output.label)
 
+    // Straight into the ears, so how loud it is matters most here (user request).
+    if (kind.isWorn) SafeVolumeSection(state)
+
     SettingsSection(stringResource(R.string.ui_your_ears)) {
+        // Balance is about the ears too, and belongs to the device, so it's here on every output (user decision).
+        BalanceRow(state, output)
+        RowDivider()
         if (kind.isWorn) {
             ActionRow(stringResource(R.string.ui_hearing_check), Help.hearing, detail = stringResource(R.string.ui_builds_a_curve_for_how_you_hear), onClick = LocalOpenHearing.current)
             EarCorrectionRows(state)
@@ -3146,16 +3208,18 @@ private fun HeadphonesTab(state: AppState) {
     }
 
     SettingsSection(stringResource(R.string.ui_quiet_listening)) {
+        // The switch stays at the top whether it's on or off, as every other feature's does, and turning it on shows
+        // its settings under it. It used to give way to them once on, which left Strength as the only way to quiet it
+        // from here (tester feedback).
+        SwitchSetting(
+            stringResource(R.string.ui_adapt_to_volume),
+            Help.loudness,
+            state.loudness,
+            detail = if (state.loudness) null else stringResource(R.string.ui_quiet_turn_on, output.label),
+        ) { on -> Repo.editDevice { it.copy(loudness = on) } }
         if (state.loudness) {
+            RowDivider()
             EqualLoudnessRows(state, attenuation)
-        } else {
-            // The switch itself, rather than directions to it in a folded section of Settings.
-            SwitchSetting(
-                stringResource(R.string.ui_adapt_to_volume),
-                Help.loudness,
-                false,
-                detail = stringResource(R.string.ui_quiet_turn_on, output.label),
-            ) { on -> Repo.editDevice { it.copy(loudness = on) } }
         }
     }
 
@@ -3163,9 +3227,9 @@ private fun HeadphonesTab(state: AppState) {
         ActionRow(stringResource(R.string.ui_find_my_sound), Help.finder, detail = stringResource(R.string.ui_a_short_guided_listening_test), onClick = LocalOpenFinder.current)
         RowDivider()
         ActionRow(stringResource(R.string.ui_refine), Help.refine, detail = stringResource(R.string.ui_refine_detail), onClick = LocalOpenRefine.current)
-        // Both play tones into each ear and ask what you hear, so they're for headphones and earbuds.
-        // A speaker's peaks are mostly the room's, which the microphone measurement above handles.
-        if (kind.isWorn && Disclosure.measureTools(state)) {
+        // On every output, phone speaker included (tester feedback). A speaker's peaks are partly the room's, which the
+        // microphone measurement handles better, but its own worst ones are just as easy to hear and mark by ear.
+        if (Disclosure.measureTools(state)) {
             RowDivider()
             ActionRow(stringResource(R.string.ui_find_peaks_for_me), Help.peakFinder, detail = stringResource(R.string.ui_a_guided_test_that_finds_peaks_and_dips), onClick = LocalOpenPeaks.current)
             RowDivider()
@@ -3209,6 +3273,17 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
     val correction = BuiltIns.correctionFor(outputKey)
     val canAssign = Repo.findPreset(state.current.id) != null
     val alreadyAssigned = assigned?.id == state.current.id
+    val snackScope = LocalSnackScope.current
+    val snackbar = LocalSnackbar.current
+
+    // Kept at once rather than waiting in the device tab's draft, since it's a choice about presets, not a setting of
+    // the device (tester feedback), so it says so and offers Undo, as other instant changes do.
+    fun assign(key: String, presetId: String?) {
+        val before = Repo.assignToOutput(key, presetId)
+        val message = presetId?.let(Repo::findPreset)?.let { appText(R.string.ui_assigned_to_output, it.name, outputLabel) }
+            ?: appText(R.string.ui_unassigned_output, outputLabel)
+        snackScope.offerUndo(snackbar, message, undo = { Repo.assignToOutput(key, before) }, redo = { Repo.assignToOutput(key, presetId) })
+    }
 
     SettingsSection(stringResource(R.string.ui_hp_preset)) {
         // Rows like the rest of the tab: what's assigned, its name beneath and Clear beside it, then each way to change
@@ -3251,7 +3326,7 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
             if (assigned != null) {
                 // Clears the mode's own choice first, then the output's main one.
                 val clearKey = if (assignKey in state.outputProfiles) assignKey else outputKey
-                TextButton(onClick = { Repo.assignToOutput(clearKey, null, draft = true) }) { Text(stringResource(R.string.ui_clear)) }
+                TextButton(onClick = { assign(clearKey, null) }) { Text(stringResource(R.string.ui_clear)) }
             }
         }
         if (assigned == null && correction != null) {
@@ -3262,7 +3337,7 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
                 action = stringResource(R.string.ui_use_short),
                 recommended = true,
             ) {
-                Repo.assignToOutput(outputKey, correction.id, draft = true)
+                assign(outputKey, correction.id)
                 Repo.loadPreset(correction)
             }
         }
@@ -3273,11 +3348,11 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
                 detail = stringResource(R.string.ui_assign_detail),
                 action = stringResource(R.string.ui_assign_short),
                 enabled = canAssign,
-            ) { Repo.assignToOutput(assignKey, state.current.id, draft = true) }
+            ) { assign(assignKey, state.current.id) }
         }
         if (supportsModes) {
             RowDivider()
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+            SettingBlock(header = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ui_earbud_noise_mode), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                     InfoButton(Help.noiseMode)
@@ -3313,12 +3388,14 @@ private fun AssignRow(
     recommended: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            .clickable(enabled = enabled, interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
+            .insetPress(press)
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -3383,13 +3460,13 @@ private fun PresetListSection(state: AppState) {
     fun Group(title: String, presets: List<Preset>, deletable: Boolean, tip: Tip? = null) {
         if (presets.isEmpty()) return
         SettingsSection(title, trailing = tip?.let { { InfoButton(it) } }) {
-            presets.forEachIndexed { i, preset ->
+            PresetOrganiser.starredFirst(presets, state.favorites).forEachIndexed { i, preset ->
                 if (i > 0) RowDivider()
                 PresetRow(
                     preset = preset,
                     selected = preset.id == state.current.id,
                     // The list holds the saved version, so the one in use differs from it as soon as it's edited.
-                    edited = preset.id in editedIds || (preset.id == state.current.id && preset != state.current),
+                    edited = preset.id in editedIds || (preset.id == state.current.id && PresetSame.edited(preset, state.current)),
                     favorite = preset.id in state.favorites,
                     folders = allFolders,
                     onDelete = if (deletable) {
@@ -3437,12 +3514,14 @@ private fun PresetRow(preset: Preset, selected: Boolean, edited: Boolean, favori
     if (renaming) {
         PresetDetailsDialog(preset, folders, onDismiss = { renaming = false })
     }
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(role = Role.RadioButton) { Repo.loadPreset(preset) }
-            .padding(start = 16.dp, end = 4.dp),
+            .clickable(interactionSource = press, indication = null, role = Role.RadioButton) { Repo.loadPreset(preset) }
+            .insetPress(press)
+            .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.CenterStart) {
@@ -3729,6 +3808,7 @@ fun AutoEqDialog(onDismiss: () -> Unit, onImported: (String) -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .clip(RowPressShape)
                                 .clickable(enabled = !busy, role = Role.Button) {
                                     // Several measurements are worth hearing before choosing one.
                                     val same = AutoEqCatalog.measurementsOf(entries.orEmpty(), entry)
@@ -3753,7 +3833,7 @@ fun AutoEqDialog(onDismiss: () -> Unit, onImported: (String) -> Unit) {
                                         }
                                     }
                                 }
-                                .padding(vertical = 12.dp),
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -3807,7 +3887,29 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
         onPauseOrDispose { }
     }
 
-    Text(stringResource(R.string.ui_tab_system), style = MaterialTheme.typography.titleLarge, color = Palette.Text, modifier = Modifier.padding(horizontal = 4.dp))
+    // The version beside the title, always in full, since the top bar may have to hide it on a narrow phone (tester
+    // feedback).
+    val appVersion = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    Row(Modifier.padding(horizontal = 4.dp)) {
+        Text(
+            stringResource(R.string.ui_tab_system),
+            style = MaterialTheme.typography.titleLarge,
+            color = Palette.Text,
+            // Fills the row, so the version sits at the right end (tester feedback).
+            modifier = Modifier.alignByBaseline().weight(1f),
+        )
+        if (appVersion.isNotEmpty()) {
+            Text(
+                stringResource(R.string.ui_settings_version, appVersion),
+                style = Readout.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
+                color = Palette.TextDim,
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline().padding(start = 8.dp, end = 12.dp),
+            )
+        }
+    }
     // Which controls the whole app shows, first and on its own: beside Appearance it read as a theming option
     // (tester feedback).
     SettingsSection(stringResource(R.string.ui_controls_section)) {
@@ -3821,7 +3923,7 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
     EveryPresetSections(state)
 
     SettingsSection(stringResource(R.string.ui_appearance)) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_theme), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.theme)
@@ -3860,7 +3962,7 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
 
     SettingsSection(stringResource(R.string.ui_engine), trailing = { InfoButton(Help.power) }) {
         if (Disclosure.engine(state)) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_audio_route), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.engineMode)
@@ -3878,7 +3980,7 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
             Repo.update { it.copy(lowLatency = on) }
         }
         RowDivider()
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_eq_precision), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
                 InfoButton(Help.eqPrecision)
@@ -4058,3 +4160,6 @@ private fun Fact(label: String, tip: Tip, value: String) {
         )
     }
 }
+
+private const val VERSION_MIN_SCALE = 0.8f
+private const val VERSION_SCALE_STEP = 0.05f

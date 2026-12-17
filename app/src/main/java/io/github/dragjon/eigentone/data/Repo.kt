@@ -107,7 +107,7 @@ object Repo {
 
     private fun keepEditsOf(current: Preset) {
         val saved = findPreset(current.id) ?: return
-        if (saved == current) unsaved.remove(current.id) else unsaved[current.id] = current.copy(tone = current.tone.copy(trimDb = 0.0))
+        if (PresetSame.same(saved, current)) unsaved.remove(current.id) else unsaved[current.id] = current.copy(tone = current.tone.copy(trimDb = 0.0))
         _editedIds.value = unsaved.keys.toSet()
     }
 
@@ -372,19 +372,17 @@ object Repo {
         loadPreset(preset)
     }
 
-    /** Assigns a preset to an output, or clears the assignment when [presetId] is null. */
-    /** With [draft], from the device tab, the change waits to be saved there; see [editDevice]. */
-    fun assignToOutput(outputKey: String, presetId: String?, draft: Boolean = false) {
-        val change = { s: AppState ->
-            s.copy(
-                outputProfiles = if (presetId == null) {
-                    s.outputProfiles - outputKey
-                } else {
-                    s.outputProfiles + (outputKey to presetId)
-                },
-            )
+    /**
+     * Assigns a preset to an output, or clears the assignment when [presetId] is null. Kept at once, never part of
+     * the device tab's draft (see [DeviceSettings]). Returns what [outputKey] held before, for Undo.
+     */
+    fun assignToOutput(outputKey: String, presetId: String?): String? {
+        var before: String? = null
+        _state.update { s ->
+            before = s.outputProfiles[outputKey]
+            s.copy(outputProfiles = if (presetId == null) s.outputProfiles - outputKey else s.outputProfiles + (outputKey to presetId))
         }
-        if (draft) editDevice(change) else _state.update(change)
+        return before
     }
 
     fun toggleFavorite(id: String) {
@@ -419,7 +417,10 @@ object Repo {
     /** Assigns a preset to an app, or clears it when [presetId] is null. */
     fun assignToApp(packageName: String, presetId: String?) {
         _state.update { s ->
-            s.copy(appProfiles = if (presetId == null) s.appProfiles - packageName else s.appProfiles + (packageName to presetId))
+            val profiles = if (presetId == null) s.appProfiles - packageName else s.appProfiles + (packageName to presetId)
+            // The app playing now takes its new layer at once, rather than at its next start.
+            val layer = if (s.stackAppPresets && packageName == playingApp.value) presetId else s.appLayerId
+            s.copy(appProfiles = profiles, appLayerId = layer)
         }
     }
 
@@ -431,15 +432,29 @@ object Repo {
         return true
     }
 
-    /** A different app started playing, so load its preset if it has one. */
+    /**
+     * A different app started playing, so use its preset if it has one: layered over the device's when presets
+     * stack, or in place of it when they don't.
+     */
     fun onPlayingAppChanged(packageName: String?) {
         // Not noted while a tool is open, so the next report after it closes still loads the app's preset.
         if (toolBusy) return
         if (playingApp.value == packageName) return
         playingApp.value = packageName
         val state = _state.value
-        val preset = packageName?.let { state.appProfiles[it] }?.let(::findPreset) ?: return
-        if (state.current.id != preset.id) loadPreset(preset)
+        val preset = packageName?.let { state.appProfiles[it] }?.let(::findPreset)
+        if (state.stackAppPresets) {
+            // An app without a preset of its own plays with the device's alone.
+            _state.update { it.copy(appLayerId = preset?.id) }
+            return
+        }
+        if (preset != null && state.current.id != preset.id) loadPreset(preset)
+    }
+
+    /** Turns layering app presets over the device's on or off, taking effect for the app playing now. */
+    fun setStacking(on: Boolean) {
+        val app = playingApp.value
+        _state.update { s -> s.copy(stackAppPresets = on, appLayerId = if (on) app?.let { s.appProfiles[it] } else null) }
     }
 
     /** Moves through favourites, or every preset when there are none. */

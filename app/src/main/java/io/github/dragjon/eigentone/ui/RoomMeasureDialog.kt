@@ -71,6 +71,8 @@ fun RoomMeasureDialog(output: OutputInfo, onDismiss: () -> Unit, onSaved: (Strin
     val readings = remember { mutableListOf<RoomMeasurement.Reading>() }
     var job by remember { mutableStateOf<Job?>(null) }
     val usb = remember { measurer.microphone() != null }
+    // A car is aimed at more bass than a room, see RoomMeasurement.targetDb.
+    val place = if (output.kind == io.github.dragjon.eigentone.data.OutputKind.CAR) RoomMeasurement.Place.CAR else RoomMeasurement.Place.ROOM
 
     DisposableEffect(Unit) {
         onDispose {
@@ -130,6 +132,8 @@ fun RoomMeasureDialog(output: OutputInfo, onDismiss: () -> Unit, onSaved: (Strin
                 when (val s = step) {
                     Step.Intro -> {
                         Body(stringResource(R.string.ui_measure_intro))
+                        // A car's own processing would be measured as part of the car (and a running engine as noise).
+                        if (place == RoomMeasurement.Place.CAR) Body(stringResource(R.string.ui_measure_car))
                         Body(stringResource(if (usb) R.string.ui_measure_usb_mic else R.string.ui_measure_phone_mic))
                     }
                     is Step.Measuring -> {
@@ -144,7 +148,7 @@ fun RoomMeasureDialog(output: OutputInfo, onDismiss: () -> Unit, onSaved: (Strin
                     is Step.Between -> Body(stringResource(R.string.ui_measure_move, s.done, SPOTS))
                     is Step.Result -> {
                         Body(stringResource(R.string.ui_measure_result))
-                        ResultGraph(s.reading)
+                        ResultGraph(s.reading, place, phoneMic = !usb)
                         Legend()
                     }
                     is Step.Problem -> Text(stringResource(s.message), style = MaterialTheme.typography.bodyMedium, color = Palette.Danger)
@@ -157,7 +161,7 @@ fun RoomMeasureDialog(output: OutputInfo, onDismiss: () -> Unit, onSaved: (Strin
                 is Step.Between -> TextButton(onClick = { measureSpot(s.done + 1) }) { Text(stringResource(R.string.ui_measure_next_spot)) }
                 is Step.Result -> TextButton(onClick = {
                     val name = context.getString(R.string.ui_measure_preset_name, output.label)
-                    Repo.importCurve(name, RoomMeasurement.correction(s.reading))
+                    Repo.importCurve(name, RoomMeasurement.correction(s.reading, place, phoneMic = !usb))
                     Repo.assignToOutput(output.key, Repo.state.value.current.id)
                     onSaved(name)
                 }) { Text(stringResource(R.string.ui_measure_use)) }
@@ -181,9 +185,9 @@ private fun Body(text: String) {
 
 /** What was measured, faint, and the correction that evens it out, bright, from 20 Hz to 20 kHz. */
 @Composable
-private fun ResultGraph(reading: RoomMeasurement.Reading) {
+private fun ResultGraph(reading: RoomMeasurement.Reading, place: RoomMeasurement.Place, phoneMic: Boolean) {
     val response = remember(reading) { RoomMeasurement.response(reading) }
-    val correction = remember(reading) { RoomMeasurement.correction(reading) }
+    val correction = remember(reading, place, phoneMic) { RoomMeasurement.correction(reading, place, phoneMic) }
     val description = stringResource(R.string.ui_measure_graph_description)
     Canvas(
         Modifier

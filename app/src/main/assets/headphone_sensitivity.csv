@@ -1,0 +1,397 @@
+# Headphone sensitivity, from manufacturer specifications.
+# Data: The Phone Path (thephonepath.com), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+# Source: https://github.com/temirowski/headphone-amp-database, snapshot of 2026-10. Filtered to figures with a stated unit;
+# columns reduced to brand, model, type and sensitivity in dB SPL per volt at 1 kHz.
+brand,model,type,sensitivity_db_v
+64 Audio,Aspire 1,iem,123.6
+64 Audio,Fourte,iem,134.0
+64 Audio,Nio,iem,127.2
+64 Audio,Ocean,iem,123.9
+64 Audio,Solo,iem,118.0
+64 Audio,U12t,iem,127.0
+64 Audio,U18s,iem,127.0
+64 Audio,U4s,iem,126.6
+64 Audio,U6t,iem,118.5
+64 Audio,Volur,iem,125.0
+7Hz,Legato,iem,108.0
+7Hz,Salnotes Zero,iem,108.0
+7Hz,Sonus,iem,109.0
+Abyss,AB-1266 Phi TC,over-ear,101.0
+Abyss,Diana MR,over-ear,108.2
+Abyss,Diana Phi,over-ear,105.9
+Abyss,Diana V2,over-ear,104.8
+AFUL,Explorer,iem,123.9
+AKG,K240 MKII,over-ear,104.0
+AKG,K240 Studio,over-ear,104.0
+AKG,K271 MKII,over-ear,104.0
+AKG,K361,over-ear,114.0
+AKG,K371,over-ear,114.0
+AKG,K52,over-ear,110.0
+AKG,K612 Pro,over-ear,101.0
+AKG,K701,over-ear,105.0
+AKG,K702,over-ear,105.0
+AKG,K712 Pro,over-ear,105.0
+AKG,K872,over-ear,112.0
+AKG,K92,over-ear,113.0
+AKG,N5005,iem,116.0
+Audeze,Euclid,iem,124.2
+Audeze,LCD-1,over-ear,117.0
+Audeze,LCD-2,over-ear,112.5
+Audeze,LCD-2 Classic,over-ear,112.5
+Audeze,LCD-2 Closed-Back,over-ear,112.5
+Audeze,LCD-3,over-ear,110.6
+Audeze,LCD-4,over-ear,104.0
+Audeze,LCD-4Z,over-ear,116.2
+Audeze,LCD-5,over-ear,108.5
+Audeze,LCD-5s,over-ear,104.6
+Audeze,LCD-GX,over-ear,117.0
+Audeze,LCD-i3,iem,127.0
+Audeze,LCD-i4,iem,124.9
+Audeze,LCD-MX4,over-ear,122.0
+Audeze,LCD-S20,over-ear,110.4
+Audeze,LCD-X 2021,over-ear,120.0
+Audeze,LCD-XC,over-ear,117.0
+Audeze,MM-100,over-ear,115.4
+Audeze,MM-500,over-ear,117.4
+Audeze,MM-520,over-ear,119.4
+Audio-Technica,ATH-A2000Z,over-ear,114.6
+Audio-Technica,ATH-A900Z,over-ear,113.6
+Audio-Technica,ATH-A990Z,over-ear,113.6
+Audio-Technica,ATH-AD1000X,over-ear,116.0
+Audio-Technica,ATH-AD700X,over-ear,114.2
+Audio-Technica,ATH-AD900X,over-ear,114.2
+Audio-Technica,ATH-ADX3000,over-ear,111.0
+Audio-Technica,ATH-ADX5000,over-ear,103.8
+Audio-Technica,ATH-AWKG,over-ear,115.2
+Audio-Technica,ATH-CKS1100,iem,129.2
+Audio-Technica,ATH-E40,iem,126.2
+Audio-Technica,ATH-E50,iem,120.6
+Audio-Technica,ATH-E70,iem,123.1
+Audio-Technica,ATH-GDL3,over-ear,111.5
+Audio-Technica,ATH-GL3,over-ear,111.5
+Audio-Technica,ATH-M30X,over-ear,109.3
+Audio-Technica,ATH-M40X,over-ear,112.6
+Audio-Technica,ATH-M50X,over-ear,113.2
+Audio-Technica,ATH-M50xBT2 (wired),over-ear,113.2
+Audio-Technica,ATH-M60x,over-ear,116.2
+Audio-Technica,ATH-M70X,over-ear,111.6
+Audio-Technica,ATH-R50x,over-ear,106.3
+Audio-Technica,ATH-R70X,over-ear,101.3
+Audio-Technica,ATH-R70xa,over-ear,100.3
+Audio-Technica,ATH-W1000Z,over-ear,114.7
+Audio-Technica,ATH-WP900,over-ear,114.2
+Austrian Audio,Hi-X15,over-ear,113.0
+Austrian Audio,Hi-X20,over-ear,113.0
+Austrian Audio,Hi-X55,over-ear,118.0
+Austrian Audio,Hi-X60,over-ear,110.0
+Austrian Audio,Hi-X65,over-ear,110.0
+Austrian Audio,The Arranger,over-ear,110.0
+Austrian Audio,The Composer,over-ear,112.0
+Bang & Olufsen,Beoplay H95,over-ear,120.7
+Bang & Olufsen,Beoplay H9i,over-ear,111.2
+Beyerdynamic,Amiron Home,over-ear,108.0
+Beyerdynamic,DT 1770 PRO,over-ear,108.0
+Beyerdynamic,DT 1770 PRO MKII,over-ear,110.2
+Beyerdynamic,DT 1990 Pro (250Ω),over-ear,108.0
+Beyerdynamic,DT 1990 PRO MK II,over-ear,109.2
+Beyerdynamic,DT 240 Pro,over-ear,113.7
+Beyerdynamic,DT 700 Pro X,over-ear,113.2
+Beyerdynamic,DT 770 Pro X Limited,over-ear,111.2
+Beyerdynamic,DT 900 Pro X,over-ear,113.2
+Beyerdynamic,MMX 300 PRO,over-ear,109.2
+Beyerdynamic,MMX 330 PRO,over-ear,109.2
+Beyerdynamic,T1 3rd Gen (32Ω),over-ear,114.9
+Beyerdynamic,T5 (3rd Generation),over-ear,114.9
+BLON,BL-03,iem,116.9
+Bowers & Wilkins,P7,over-ear,111.0
+Campfire Audio,Andromeda 10,iem,132.3
+Campfire Audio,Andromeda 2023,iem,132.6
+Campfire Audio,Astrolith,iem,121.0
+Campfire Audio,Chimera,iem,130.7
+Campfire Audio,Clara,iem,134.1
+Dan Clark Audio,AEON 2 Closed,over-ear,108.9
+Dan Clark Audio,AEON 2 Noire,over-ear,108.9
+Dan Clark Audio,AEON 2 Open,over-ear,108.9
+Dan Clark Audio,AEON RT,over-ear,108.9
+Dan Clark Audio,E3,over-ear,105.7
+Dan Clark Audio,Expanse,over-ear,105.9
+Dan Clark Audio,Noire X,over-ear,108.9
+Dan Clark Audio,NOIRE XO,over-ear,108.9
+Dan Clark Audio,Stealth,over-ear,106.4
+Dan Clark Audio,ÆON Core,over-ear,111.7
+Denon,AH-D2000,over-ear,122.0
+Denon,AH-D5200,over-ear,119.2
+Denon,AH-D7200,over-ear,121.0
+Denon,AH-D9200,over-ear,121.2
+Drop,THX Panda,over-ear,117.9
+Dunu,DK3001 BD,over-ear,123.9
+Dunu,DN-142,iem,121.3
+Dunu,Glacier,iem,122.7
+Dunu,KIMA 2,iem,125.0
+Dunu,Titan S2,iem,125.0
+Dunu,Vulkan 2,iem,127.6
+Elysian Acoustic Labs,Annihilator,over-ear,116.0
+Elysian Acoustic Labs,Annihilator 2026,iem,116.0
+Elysian Acoustic Labs,Apostle 2026,iem,117.0
+Elysian Acoustic Labs,Pilgrim,over-ear,121.0
+Elysian Acoustic Labs,Pilgrim Noir,iem,123.0
+EPZ,Star One,iem,112.0
+Etymotic,ER2SE,iem,114.2
+Etymotic,ER2XR,iem,114.2
+Etymotic,ER3SE,iem,118.6
+Etymotic,ER3XR,iem,118.6
+Etymotic,ER4SR,iem,111.5
+Etymotic,ER4XR,iem,111.5
+FiiO,FA19,iem,126.0
+FiiO,FD11,iem,127.2
+FiiO,FD15,iem,126.9
+FiiO,FH11,iem,127.2
+FiiO,FH19,iem,127.0
+FiiO,FP3,iem,119.4
+FiiO,FT1,over-ear,112.9
+FiiO,FT1 Pro,over-ear,112.0
+FiiO,FT3 (32Ω),over-ear,110.0
+FiiO,FT3 (350Ω),over-ear,105.0
+FiiO,FT5,over-ear,110.4
+FiiO,FX15,iem,119.2
+FiiO,JT1,over-ear,103.0
+Final Audio,A4000,iem,117.4
+Final Audio,A5000,iem,117.4
+Final Audio,D8000 Pro Edition,over-ear,110.2
+Final Audio,E3000,iem,118.0
+Focal,Azurys,over-ear,115.9
+Focal,Celestee,over-ear,119.6
+Focal,Clear,over-ear,116.6
+Focal,Clear MG,over-ear,116.6
+Focal,Clear MG (2021),over-ear,116.6
+Focal,Clear MG Pro,over-ear,116.6
+Focal,Clear MG Professional,over-ear,116.6
+Focal,Elear,over-ear,115.0
+Focal,Elegia,over-ear,119.6
+Focal,Hadenys,over-ear,115.9
+Focal,Lensys Professional,over-ear,115.9
+Focal,Listen Professional,over-ear,122.0
+Focal,Stellia,over-ear,120.6
+Focal,Utopia,over-ear,115.0
+Focal,Utopia 2022,over-ear,115.0
+Fostex,T20RP MK3,over-ear,105.0
+Fostex,T40RP MK3,over-ear,104.0
+Fostex,T50RP MK3,over-ear,105.0
+Fostex,T50RP mk4,over-ear,112.5
+Fostex,T50RPmk4Q,over-ear,112.5
+Fostex,T60RP,over-ear,105.0
+Fostex,T60RPmk2,over-ear,111.5
+Fostex,TH1000RPmk2,over-ear,114.9
+Fostex,TH1100RPmk2,over-ear,110.9
+Fostex,TH610,over-ear,114.0
+Fostex,TH616,over-ear,112.0
+Fostex,TH808,over-ear,116.0
+Fostex,TH818,over-ear,116.0
+Fostex,TH900 MK2,over-ear,116.0
+Fostex,TH909LE,over-ear,116.0
+Fostex,TH919,over-ear,116.0
+Grado,GS1000 (Classic),over-ear,114.0
+Grado,GS3000x,over-ear,114.0
+Grado,RS1x,over-ear,114.0
+Grado,RS2x,over-ear,114.0
+Grado,Signature HP100 SE,over-ear,131.2
+Grado,Signature S550,over-ear,126.2
+Grado,Signature S750,over-ear,129.2
+Grado,Signature S950,over-ear,131.2
+Grado,SR125x,over-ear,112.2
+Grado,SR225x,over-ear,112.2
+Grado,SR325x,over-ear,112.2
+Grado,SR60x,over-ear,112.2
+Grado,SR80x,over-ear,112.2
+HEDD Audio,HEDDphone TWO,over-ear,102.9
+Hisenior,Mega5EST,over-ear,121.0
+Hisenior,Okavango,over-ear,129.0
+JBL,Quantum One,over-ear,109.9
+JBL,Tour One M2,over-ear,131.9
+Juzear,41T,iem,125.2
+Kinera,Freya Vanir,iem,106.0
+Kinera,Mimisbrunnr,iem,102.0
+Kiwi Ears,Airoso,iem,127.4
+Kiwi Ears,Cadenza,iem,124.9
+Kiwi Ears,Halcyon,iem,124.4
+Kiwi Ears,Orchestra II,iem,128.2
+Kiwi Ears,Quartet,iem,124.9
+Koss,KSC75,over-ear,113.2
+Koss,Porta Pro,over-ear,113.2
+Letshuoer,Cadenza12,iem,128.0
+Letshuoer,DZ4,iem,123.2
+Letshuoer,S12 Pro,iem,120.0
+Marshall,Major V,over-ear,126.0
+Marshall,Monitor II ANC,over-ear,110.9
+Meze,105 AER,over-ear,125.8
+Meze,105 SILVA,over-ear,125.8
+Meze,109 Pro,over-ear,126.0
+Meze,99 Classics,over-ear,117.9
+Meze,99 Classics (2nd Gen),over-ear,121.0
+Meze,99 Neo,over-ear,118.9
+Meze,Alba,iem,123.9
+Meze,ARTA,over-ear,104.5
+Meze,Elite,over-ear,115.9
+Meze,Elite Tungsten,over-ear,115.9
+Meze,Empyrean II,over-ear,104.9
+Meze,Liric,over-ear,112.1
+Meze,POET,over-ear,113.6
+Meze,STRADA,over-ear,125.0
+Moondrop,Aria,iem,122.0
+Moondrop,Aria 2,iem,122.0
+Moondrop,Aria Snow Edition,iem,119.0
+Moondrop,Armature Art 12,iem,121.0
+Moondrop,Armature Art 24,iem,119.0
+Moondrop,Blessing 2,iem,117.0
+Moondrop,Blessing 3,iem,120.0
+Moondrop,Blessing 3 Dusk,iem,119.0
+Moondrop,Chu II,iem,119.0
+Moondrop,COSMO,over-ear,100.0
+Moondrop,DARKSABER,iem,128.0
+Moondrop,Dusk (2024),iem,119.0
+Moondrop,HARMON,iem,114.0
+Moondrop,HORIZON,over-ear,109.0
+Moondrop,ILLUSTRIOUS,iem,124.0
+Moondrop,JOKER,over-ear,106.0
+Moondrop,Kadenz,iem,122.0
+Moondrop,KATO,iem,123.0
+Moondrop,LAN II,iem,118.0
+Moondrop,May,iem,120.0
+Moondrop,Meteor,iem,120.0
+Moondrop,Old Fashioned,over-ear,109.0
+Moondrop,PARA,over-ear,101.0
+Moondrop,PARA 2,over-ear,106.0
+Moondrop,Psyche,iem,115.0
+Moondrop,Quarks,iem,116.0
+Moondrop,RAYS,iem,120.0
+Moondrop,S8,iem,122.0
+Moondrop,SKYLAND,over-ear,96.0
+Moondrop,SOLIS II,iem,121.0
+Moondrop,Starfield II,iem,122.0
+Moondrop,Stellaris,over-ear,117.0
+Moondrop,Variations,iem,118.0
+Moondrop,VENUS,over-ear,100.0
+Moondrop,Void,over-ear,110.0
+Neumann,NDH 20,over-ear,114.0
+Neumann,NDH 30,over-ear,104.0
+NiceHCK,DB2,iem,125.0
+NiceHCK,F1 Pro,iem,122.0
+NiceHCK,Himalaya,iem,126.6
+OLLO Audio,S5X,over-ear,108.2
+Oppo,PM-1,over-ear,116.9
+Oppo,PM-2,over-ear,116.9
+Oppo,PM-3,over-ear,117.9
+Oriolus,Isabellae,over-ear,128.2
+Oriolus,Szalayi,over-ear,130.0
+Oriolus,Traillii,over-ear,128.8
+Philips,Fidelio X3,over-ear,113.2
+Philips,X2HR,over-ear,115.2
+qdc,Uranus,over-ear,117.4
+Samson,SR950,over-ear,110.9
+Sennheiser,HD 400 PRO,over-ear,110.0
+Sennheiser,HD 480 PRO,over-ear,106.9
+Sennheiser,HD 490 Pro,over-ear,104.9
+Sennheiser,HD 505,over-ear,107.9
+Sennheiser,HD 550,over-ear,106.7
+Sennheiser,HD 560S,over-ear,110.0
+Sennheiser,HD 569,over-ear,115.0
+Sennheiser,HD 599,over-ear,106.0
+Sennheiser,HD 600,over-ear,97.0
+Sennheiser,HD 620S,over-ear,110.0
+Sennheiser,HD 650,over-ear,103.0
+Sennheiser,HD 660S,over-ear,104.0
+Sennheiser,HD 660S2,over-ear,104.0
+Sennheiser,HD 6XX (Drop),over-ear,103.0
+Sennheiser,HD 700,over-ear,105.0
+Sennheiser,HD 800,over-ear,102.0
+Sennheiser,HD 800S,over-ear,102.0
+Sennheiser,HD 820,over-ear,103.0
+Sennheiser,IE 100 PRO,iem,115.0
+Sennheiser,IE 200,iem,119.0
+Sennheiser,IE 300,iem,124.0
+Sennheiser,IE 400 PRO,iem,123.0
+Sennheiser,IE 500 PRO,iem,126.0
+Sennheiser,IE 600,iem,118.0
+Sennheiser,IE 900,iem,123.0
+Shure,AONIC 3,iem,123.9
+Shure,AONIC 4,iem,127.5
+Shure,AONIC 5,iem,133.4
+Shure,SE215,iem,124.7
+Shure,SE315,iem,131.7
+Shure,SE425,iem,125.6
+Shure,SE535,iem,133.4
+Shure,SE846,iem,134.5
+Shure,SRH145,over-ear,114.7
+Shure,SRH1540,over-ear,112.4
+Shure,SRH1840,over-ear,107.9
+Shure,SRH240A,over-ear,121.2
+Shure,SRH440A,over-ear,111.0
+Shure,SRH840A,over-ear,111.0
+Shure,SRH940,over-ear,113.8
+Simgot,EA500LM,iem,123.0
+Simgot,EM10,iem,120.0
+Simgot,EM6L,iem,119.0
+Simgot,EW200,iem,126.0
+Simgot,EW300,iem,121.0
+Simgot,SuperMix 4,iem,120.0
+Softears,RSV,iem,125.0
+Softears,Studio4,iem,123.0
+Softears,Twilight,iem,123.0
+Softears,Volume,iem,123.7
+Sony,IER-M7,iem,119.2
+Sony,IER-M9,iem,120.0
+Sony,IER-Z1R,iem,117.0
+Sony,MDR-1AM2,over-ear,116.0
+Sony,MDR-7506,over-ear,118.0
+Sony,MDR-CD900ST,over-ear,118.0
+Sony,MDR-M1,over-ear,115.0
+Sony,MDR-MV1,over-ear,116.2
+Sony,MDR-Z1R,over-ear,111.9
+Sony,MDR-Z7M2,over-ear,110.5
+Sony,WH-1000XM5,over-ear,118.0
+Sony,WH-1000XM6,over-ear,120.0
+Superlux,HD 681 EVO,over-ear,112.9
+Symphonium,Crimson,iem,106.0
+Symphonium,Giant,iem,110.0
+Symphonium,Helios,iem,104.0
+Symphonium,Meteor,iem,111.0
+Symphonium,Titan,iem,105.0
+Symphonium,Triton,iem,107.0
+Symphonium,Zenith,iem,108.0
+Tanchjim,FOLA,iem,126.0
+Tanchjim,NORA,iem,125.0
+Tanchjim,OLA II,iem,121.0
+Tanchjim,ORIGIN (Lost Manor),iem,124.0
+Tanchjim,SODA,iem,120.0
+Tangzu,OX Demon King,over-ear,108.0
+Technics,EAH-A800,over-ear,119.7
+Thieaudio,Hype 10,iem,105.0
+Tin HiFi,C5,iem,119.0
+Tin HiFi,T3 Plus,iem,119.9
+Tin HiFi,T4 Plus,iem,120.9
+Truthear,Hexa,iem,120.0
+Truthear,Hola,iem,120.0
+Truthear,Nova,iem,123.0
+Truthear,PURE,iem,124.0
+Truthear,Zero,iem,117.5
+Truthear,Zero:2,iem,119.5
+Truthear,ZERO:BLUE2,iem,119.5
+Truthear,Zero:RED,iem,117.5
+V-MODA,Crossfade M-100 Master,over-ear,119.9
+Verum Audio,Verum 1,over-ear,128.0
+Verum Audio,Verum 2,over-ear,117.0
+Vision Ears,EXT MK II,over-ear,128.5
+Vision Ears,Phönix Final Edition,over-ear,134.6
+Westone,Pro X10,over-ear,131.2
+Yamaha,YH-5000SE,over-ear,112.7
+ZMF,Aeolus,over-ear,102.2
+ZMF,Atrium,over-ear,101.2
+ZMF,Atrium Closed,over-ear,101.2
+ZMF,Auteur,over-ear,101.2
+ZMF,Auteur Black,over-ear,101.2
+ZMF,Caldera,over-ear,107.2
+ZMF,Caldera Closed,over-ear,106.2
+ZMF,Eikon,over-ear,103.2
+ZMF,Ori,over-ear,107.2
+ZMF,Verite Closed,over-ear,104.2
+ZMF,Verite Open,over-ear,102.2

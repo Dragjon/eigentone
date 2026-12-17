@@ -170,7 +170,7 @@ private fun DifferenceRow(part: CurveDifference.Part) {
             )
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(String.format(java.util.Locale.US, "%+.1f dB", part.db), style = Readout, color = colour)
+            Text(signedDb(part.db), style = Readout, color = colour)
             SizeBar(part.db, colour)
         }
     }
@@ -236,6 +236,8 @@ private fun PresetPicker(label: String, chosen: Preset, presets: List<Preset>, s
         MotionMenu(expanded = open, onDismissRequest = { open = false }) {
             presets.forEach { preset ->
                 DropdownMenuItem(
+                    modifier = Modifier.menuPress(),
+                    contentPadding = MenuItemPadding,
                     text = { Text(preset.name, color = if (preset.id == chosen.id) Palette.LitBright else Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     onClick = {
                         open = false

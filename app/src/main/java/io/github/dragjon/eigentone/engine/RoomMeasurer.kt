@@ -59,7 +59,10 @@ class RoomMeasurer(context: Context) {
         val minIn = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val recorder = try {
             AudioRecord.Builder()
-                .setAudioSource(if (rawSource) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.MIC)
+                // Without raw recording, voice recognition's source is the next best: Android asks phones to keep it
+                // free of noise suppression and flat from 100 Hz to 4 kHz. The plain MIC source can level and clean
+                // up the sound on its own, which changed each tone's level by a different amount.
+                .setAudioSource(if (rawSource) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.VOICE_RECOGNITION)
                 .setAudioFormat(inFormat)
                 .setBufferSizeInBytes(maxOf(minIn, rate) * 2)
                 .build()

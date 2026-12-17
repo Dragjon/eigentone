@@ -136,14 +136,16 @@ fun MeasurementCompare(options: List<CatalogEntry>, onDismiss: () -> Unit, onCho
 
 @Composable
 private fun Option(name: String, selected: Boolean, onClick: () -> Unit) {
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+            .selectable(selected = selected, interactionSource = press, indication = null, role = Role.RadioButton, onClick = onClick)
+            .insetPress(press, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(8.dp))
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp))
         Text(name, style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
     }
 }
