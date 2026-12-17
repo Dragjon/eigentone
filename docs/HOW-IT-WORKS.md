@@ -4,7 +4,7 @@
 
 The decisions behind how Eigentone processes sound, for anyone curious or changing the code.
 
-**On this page:** [The audio chain](#the-audio-chain) · [Presets and global settings](#what-a-preset-holds) · [Changing presets](#changing-presets-smoothly) · [Loudness matching](#loudness-matching) · [The compressor](#one-compressor-shared) · [The graphic EQ](#the-graphic-eq) · [The shape library](#the-shape-library) · [Listening tests](#listening-tests) · [Ear correction](#ear-correction)
+**On this page:** [The audio chain](#the-audio-chain) · [Presets and global settings](#what-a-preset-holds) · [Layered app presets](#layered-app-presets) · [Changing presets](#changing-presets-smoothly) · [Loudness matching](#loudness-matching) · [The compressor](#one-compressor-shared) · [The graphic EQ](#the-graphic-eq) · [The shape library](#the-shape-library) · [Listening tests](#listening-tests) · [Ear correction](#ear-correction) · [Volume in 1% steps](#volume-in-1-steps) · [Safe volume](#safe-volume) · [Measuring a speaker](#measuring-a-speaker)
 
 ## The audio chain
 
@@ -23,6 +23,7 @@ flowchart LR
         B1["Preamp"]
         B2["Headroom"]
         B3["Balance"]
+        B4["Volume between steps"]
     end
     gain -.-> B
 
@@ -53,15 +54,27 @@ Virtual surround and reverb are separate Android effects alongside this chain. W
 
 ## What a preset holds
 
-| Saved with each preset | Global, across presets |
-|---|---|
-| Parametric filters | Balance |
-| Graphic EQ | Ear correction |
-| Tone | Night mode |
-| Surround | Volume leveller |
-| Compressor | Quiet listening (loudness compensation) |
-| Strength and correction amount | Limiter |
-| Preamp | |
+| Saved with each preset | Kept for each output | Global, across presets |
+|---|---|---|
+| Parametric filters | Balance | Night mode |
+| Graphic EQ | Ear correction | Volume leveller |
+| Tone | Usual volume, for quiet listening | Quiet listening (loudness compensation) |
+| Surround | Assigned preset | Limiter |
+| Compressor | | |
+| Strength and correction amount | | |
+| Preamp | | |
+
+## Layered app presets
+
+With **Layer over the device's preset** on, an app's preset is added on top of the device's preset rather than replacing it (`data/Processing.kt`). Each band is combined by the chosen method, and so is the preset level:
+
+| Method | Both boost a band by 4 dB | One boosts 4 dB, the other cuts 3 dB |
+|---|---|---|
+| **Add** | 8 dB | 1 dB |
+| **Softened**: the smaller counts half | 6 dB | 1 dB |
+| **Larger**: only the bigger counts | 4 dB | 1 dB |
+
+Opposite pushes always add, so they partly cancel. Comparisons such as *Find my sound* are heard without the layer, since it could hide the difference being tested.
 
 ## Changing presets smoothly
 
@@ -121,3 +134,21 @@ Ear correction uses the hearing check's results, which are always drawn as a cur
 | **Why one input level for both ears?** | Separate levels would shift the balance across every frequency. |
 | **Does it follow presets?** | It stays on across presets. A check also measures the headphones, so each output keeps its own correction and latest results, and it turns on when that output connects. |
 | **The phone speaker?** | Never gets one, because it can't reach each ear separately. |
+
+## Volume in 1% steps
+
+Android's music volume has about 15 steps, roughly 7% apart (`data/FineVolume.kt`). For a level between two steps, Eigentone sets Android's step just above it and turns the input down by the rest, using each step's level as Android reports it for the current output. That trim is volume rather than sound, so Bypass keeps it. A change made another way, such as with the phone's buttons, clears it, so the buttons move by Android's own steps from where they land. With Eigentone off there's nothing to trim with, so the slider moves by Android's steps.
+
+## Safe volume
+
+Android doesn't tell apps how loud it is at your ears, so Safe volume is an estimate, give or take about 5 dBA (`data/SafeVolume.kt`, `data/HeadphoneLevels.kt`). It adds three parts:
+
+1. **The headphones at full volume.** Wired ones from the model's sensitivity, from The Phone Path's data (CC BY 4.0), and the voltage the phone gives at full volume: about 0.5 V for phones sold in Europe and 1 V for most others. Bluetooth headphones set their own top level, and no open data measures it per model, so they count as 100 dBA, the most IEC 62368-1 allows and the scale Android's own sound dose uses. Volume-limited children's headphones count as 85 dBA.
+2. **How far below full the phone's volume is.**
+3. **What Eigentone's sound adds or takes**, A-weighted over music with equal energy in every octave: the EQ, loudness compensation and the compressor.
+
+A-weighting is what every hearing-safety limit uses, because it follows the risk: the ear canal makes sounds around 2 to 4 kHz louder, and that part of the inner ear is the first to be damaged, while deep bass counts far less. The weekly allowance follows WHO-ITU H.870: 80 dBA for 40 hours, halving for every 3 dBA louder.
+
+## Measuring a speaker
+
+Measuring a speaker or car plays a tone for each third of an octave, warbling across its band, and reads it through a third-octave band-pass, as a real-time analyser does (`data/RoomMeasurement.kt`). A single steady sine sampled one frequency per band, and in a car or small room that often landed on a peak or null its neighbours didn't share. The correction aims for a target listeners prefer where they sit, not a flat line: a car keeps a good deal more bass, a room a little more, and both a slightly softer top. It cuts peaks by up to 12 dB, lifts dips by no more than 4 dB, and leaves out what the speaker can't play or a phone's microphone can't hear reliably. The microphone uses Android's voice recognition source when raw recording isn't available, since phones keep that one free of noise suppression.

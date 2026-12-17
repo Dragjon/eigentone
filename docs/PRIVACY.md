@@ -18,7 +18,7 @@
 |---|---|---|
 | **Internet** | Downloads headphone profiles from AutoEq's public GitHub repository | Only when you ask for a correction |
 | **Microphone** | Android requires it for the spectrum analyser, which reads the level of playing audio. Measuring a speaker also listens to test tones, reading only each tone's level. Nothing is recorded or kept | Only if you turn the analyser on or measure a speaker |
-| **Notification access** | The only way Android reveals which app is playing, for per-app presets. Notifications are ignored | Only if you grant it |
+| **Notification access** | The only way Android reveals which app is playing, for per-app presets and to name it in the strip. Notifications are ignored | Only if you grant it |
 | **Notifications, background and start at boot** | Keep the EQ running, with a visible notification | While Eigentone is on |
 
 ## Crash reports

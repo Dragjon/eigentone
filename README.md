@@ -24,11 +24,16 @@
 </p>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.44.0.png" width="19%" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders with their dB scale">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02-effects-0.44.0.png" width="19%" alt="Effects tab: preset strength, preamp and tone controls">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03-presets-0.44.0.png" width="19%" alt="Presets tab: search, and your presets with favourites starred">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04-headphones-0.44.0.png" width="19%" alt="Earbuds tab, named after what is connected: headphone correction and the preset that loads automatically">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-settings-0.44.0.png" width="19%" alt="Settings: Advanced controls, then volume, level, stereo and appearance">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.45.0.png" width="19%" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders with their dB scale">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02-effects-0.45.0.png" width="19%" alt="Effects tab: preset strength, preamp and tone controls">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03-presets-0.45.0.png" width="19%" alt="Presets tab: search, and your presets with favourites starred first">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04-headphones-0.45.0.png" width="19%" alt="Earbuds tab, named after what is connected: headphone correction and the preset that loads automatically">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-settings-0.45.0.png" width="19%" alt="Settings, with the version beside the title: Advanced controls, then volume, level, stereo and appearance">
+</p>
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06-volume-drawer-0.45.0.png" width="19%" alt="The strip's drawer open: a volume slider in 1% steps, then each effect with what it's doing">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07-safe-volume-0.45.0.png" width="19%" alt="Safe volume: the estimated listening level in dBA, how long it's safe for, and how it's worked out">
 </p>
 
 > *Eigentones are the natural resonant tones of an enclosed space. "Eigen" is German for "own", so the name reads as "your own tone".*
@@ -51,9 +56,10 @@ We take inspiration from KDE Plasma's motto: **simple by default, powerful when 
 | Shape the sound | Fit it to you | Let it run itself |
 |---|---|---|
 | Graphic EQ with 10, 15 or 31 faders | Headphone correction from AutoEq | Presets that load per output, noise mode and app |
-| Parametric EQ, up to 20 filters | Hearing check, with an EQ for each ear | Night mode on a schedule |
-| 350-shape library | *Find my sound*, a level-matched A/B test | Quick Settings tile and widget |
-| Compressor, dynamic EQ, limiter | Peak finder and frequency sweep | Undo, redo, Save and Discard |
+| Parametric EQ, up to 20 filters | Hearing check, with an EQ for each ear | App presets layered over your device's |
+| 350-shape library | *Find my sound*, a level-matched A/B test | Night mode on a schedule |
+| Compressor, dynamic EQ, limiter | Peak finder, frequency sweep, speaker and car measurement | Quick Settings tile and widget |
+| Volume in 1% steps | Safe volume: how loud it is at your ears, and for how long that's safe | Undo, redo, Save and Discard |
 
 Every feature is listed in [Features](docs/FEATURES.md), and [Eigentone and Wavelet](docs/COMPARISON.md) compares it with the best-known alternative.
 
@@ -109,5 +115,5 @@ HUGE THANKS to the goated [Natcuber](https://github.com/Natcuber) for suggesting
 | Material | Source |
 |---|---|
 | **Fonts** | Barlow and JetBrains Mono, under the SIL Open Font License 1.1 |
-| **Headphone data** | Headphone corrections, target curves and the built-in presets made for particular headphones use [AutoEq](https://github.com/jaakkopasanen/AutoEq) results and targets (MIT License). Presets made for one pair of headphones only appear while those headphones are connected. |
-| **Research** | Shapes and targets use figures from ISO 226:2003 (equal-loudness contours), ANSI S3.5 band weights, and Sean Olive and colleagues' Harman listening research, including "The Perception and Measurement of Headphone Sound Quality" (Acoustics Today, 2022). |
+| **Headphone data** | Headphone corrections, target curves and the built-in presets made for particular headphones use [AutoEq](https://github.com/jaakkopasanen/AutoEq) results and targets (MIT License). Presets made for one pair of headphones only appear while those headphones are connected. Wired headphones' sensitivity, for Safe volume, is from [The Phone Path](https://thephonepath.com) (CC BY 4.0). |
+| **Research** | Shapes and targets use figures from ISO 226:2003 (equal-loudness contours), ANSI S3.5 band weights, and Sean Olive and colleagues' Harman listening research, including "The Perception and Measurement of Headphone Sound Quality" (Acoustics Today, 2022). Safe volume follows the WHO-ITU H.870 safe listening standard, with A-weighting and the limits in IEC 62368-1 and EN 50332. |

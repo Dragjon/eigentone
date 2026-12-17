@@ -10,6 +10,9 @@ What Android doesn't let an app do without root, and how Eigentone works around 
 |---|---|---|
 | EQ in your headphones adds to Eigentone's | It runs on the headphones themselves | Reminds you to set it flat |
 | Stereo width is subtle | Android won't let an app mix one channel into the other | Leans ranges left and right with a separate EQ per channel |
+| No mono | The same: mono needs the channels mixed | Points to Android's own Mono audio setting |
+| The volume buttons keep Android's steps | Apps can't change the steps the buttons use | Volume in 1% steps from the strip's drawer |
+| Safe volume is an estimate | Android doesn't tell apps how loud it is at your ears | Works it out from the volume, the headphones and the EQ, give or take about 5 dBA |
 | No full replacement for `Virtualizer` | Its successor needs a system permission | Keeps it as an opt-in, with stereo width as the default |
 | Reverb only reaches some apps | The system-wide reverb receives no audio | Adds reverb to apps that announce their audio |
 | Noise modes are chosen by hand | Android can't read the earbuds' mode | A preset per noise mode, switched in the app |
@@ -27,6 +30,21 @@ EQ in the headphones adds to Eigentone, because it runs on the headphones themse
 ### Stereo width
 
 **Stereo width** (`data/StereoWidth.kt`) leans frequency ranges left and right using a separate EQ per channel, cutting the side a range leans away from rather than boosting the other, so it never lowers the overall volume. It's subtle, because Android doesn't let an app mix one channel into the other, so it can't do crossfeed or real surround.
+
+### Mono
+
+Eigentone can't play in mono for the same reason: mono needs the two channels added together, and Android's effects process each channel on its own.
+
+> [!TIP]
+> Android has mono built in, and it works alongside Eigentone: **Settings → Accessibility → Audio → Mono audio**, or on Samsung phones **Settings → Accessibility → Hearing enhancements → Mono audio**.
+
+### Volume steps
+
+Android's music volume moves in about 15 steps. Eigentone's volume slider adds 1% steps by turning the sound down between them, but the phone's buttons still move by Android's own steps, since apps can't change them. With Eigentone off, the slider uses Android's steps too.
+
+### Safe volume
+
+Android doesn't let apps hear what reaches your ears, and recordings, phones and headphones differ, so Safe volume is an estimate, give or take about 5 dBA. Bluetooth headphones set their own top volume with their built-in amplifier, and no open data measures it model by model, so they count as typical. If you know your headphones play louder or quieter, you can adjust the estimate.
 
 ### Virtual surround
 

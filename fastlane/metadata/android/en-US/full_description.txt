@@ -6,6 +6,7 @@ Find your sound
 - Compare any two sounds instantly at matched loudness, with an optional blind test
 - A guided test that finds peaks and dips in your headphones by ear, with filters to compare before keeping
 - A frequency sweep to find peaks and dips in your headphones by ear and fix them
+- Measure a Bluetooth speaker or car with the phone's microphone for a gentle correction towards the balance listeners prefer there
 - A hearing check that builds a gentle curve for how you hear, with a separate EQ for each ear if they differ, saved per pair of headphones (not a medical test)
 
 Shape it yourself
@@ -19,10 +20,13 @@ Shape it yourself
 
 Made for daily use
 - Presets that load automatically for each output, earbud noise mode and app, and change with a smooth morph
+- Layer an app's preset over your device's, to tune one app without losing your headphones' sound
+- Volume in 1% steps instead of Android's larger ones
+- Safe volume: about how loud it is at your ears, and how long a week that's safe
 - Dynamic EQ that tames harsh treble and booming bass only while they're loud
 - A free three-band compressor saved with each preset, with adjustable crossovers, a response curve and starting styles
 - Volume leveller, scheduled night mode, loudness compensation and limiter
-- Balance, stereo width and virtual surround
+- Balance for each device, stereo width and virtual surround
 - Search your presets and file them in folders
 - Hold the app icon to jump to your favourite presets
 - Share a sound with a text code

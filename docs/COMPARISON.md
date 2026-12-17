@@ -16,8 +16,9 @@
 | Fit to your ears | Hearing check, a separate EQ for each ear, and a guided A/B test that finds your preferred sound | Not in its feature list |
 | Dynamics | Multiband compressor, dynamic EQ (Clarity), leveller, night mode on a schedule, limiter | Limiter with automatic preamp<sup>[3]</sup> |
 | Loudness compensation | ISO 226 equal-loudness, with a usual volume per pair of headphones | ISO 226 equal-loudness<sup>[3]</sup> |
-| Automatic presets | Per output, per earbud noise mode and per app | A profile for the connected headphones |
-| Finding problems by ear | Peak finder, frequency sweep and a blind A/B comparison | Not in its feature list |
+| Volume and hearing safety | Volume in 1% steps, and an estimate of the level at your ears with safe listening time | Not in its feature list |
+| Automatic presets | Per output, per earbud noise mode and per app, with app presets layered over the device's | A profile for the connected headphones |
+| Finding problems | Peak finder, frequency sweep, a blind A/B comparison, and speaker and car measurement with the microphone | Not in its feature list |
 | Curves and files | 350-shape library, ParametricEQ and GraphicEQ import, GraphicEQ export, share codes | Not in its feature list |
 | Ads and tracking | None. No analytics, no account | No ads<sup>[4]</sup> |
 | Availability | GitHub releases, Android 11 and newer, tested on three phones so far | Google Play, 5.5 million+ installs<sup>[4]</sup> |

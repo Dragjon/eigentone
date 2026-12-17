@@ -26,10 +26,11 @@ Used on a phone with headphones on, usually while music plays in another app, of
 
 - Graphic EQ (10, 15 or 31 faders), parametric EQ, and a shape library of 350 curves, plus the user's own shapes.
 - AutoEq corrections with measurement comparison and a tuner, GraphicEQ and ParametricEQ files.
-- Hearing check with per-ear correction, guided peak finder, frequency sweep, Find my sound, and blind A/B comparison.
-- Presets per output, noise mode and app, with search, folders, share codes, backups, a Quick Settings tile, a widget and app icon shortcuts.
-- Compressor, harshness and boom tamers, volume leveller, scheduled night mode, loudness compensation, limiter, balance, stereo width, optional virtual surround, and reverb on apps that announce their audio.
-- Android doesn't allow channel mixing, crossfeed or head tracking here. Nothing may be drawn as a live measurement unless it really is one.
+- Hearing check with per-ear correction, guided peak finder, frequency sweep, speaker and car measurement, Find my sound, and blind A/B comparison.
+- Presets per output, noise mode and app, with app presets optionally layered over the device's, search, folders, share codes, backups, a Quick Settings tile, a widget and app icon shortcuts.
+- Compressor, harshness and boom tamers, volume leveller, scheduled night mode, loudness compensation, limiter, balance per output, stereo width, optional virtual surround, and reverb on apps that announce their audio.
+- Volume in 1% steps from the strip's drawer, and Safe volume, an estimate of the level at the ears in dBA with safe weekly listening time. It's an estimate and says so.
+- Android doesn't allow channel mixing (so no mono), crossfeed or head tracking here. Nothing may be drawn as a live measurement unless it really is one.
 
 ## Brand Commitments
 
