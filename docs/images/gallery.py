@@ -1,6 +1,7 @@
 # Usage, from the repository root: python docs/images/gallery.py . docs/images
 """Builds the README's screenshot gallery: two rows of four, rounded like a phone's screen, with a soft shadow and a
-label under each, in a light and a dark version matched to GitHub's page colours."""
+label under each, on a transparent background so it sits on every GitHub theme, with labels in a light and a dark
+version."""
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -19,9 +20,9 @@ SHOTS = [
     ("08-settings", "Settings"),
 ]
 THEMES = {
-    # GitHub's own page colours, so the image sits on the page with no visible edge.
-    "light": dict(bg=(255, 255, 255), text=(31, 35, 40), shadow=(0, 0, 0, 70), rim=(208, 215, 222)),
-    "dark": dict(bg=(13, 17, 23), text=(230, 237, 243), shadow=(0, 0, 0, 160), rim=(48, 54, 61)),
+    # Transparent, since GitHub has several light and dark themes, each with its own page colour.
+    "light": dict(text=(31, 35, 40), shadow=(0, 0, 0, 70), rim=(208, 215, 222)),
+    "dark": dict(text=(230, 237, 243), shadow=(0, 0, 0, 160), rim=(48, 54, 61)),
 }
 
 W = 440              # each screenshot's width in the gallery
@@ -40,7 +41,7 @@ mask = Image.new("L", (W, H), 0)
 ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), RADIUS, fill=255)
 
 for theme, c in THEMES.items():
-    canvas = Image.new("RGBA", (canvas_w, canvas_h), c["bg"] + (255,))
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
     positions = []
@@ -58,5 +59,5 @@ for theme, c in THEMES.items():
         draw.rounded_rectangle((x, y, x + W - 1, y + H - 1), RADIUS, outline=c["rim"], width=2)
         tw = draw.textlength(label, font=font)
         draw.text((x + (W - tw) / 2, y + H + 22), label, font=font, fill=c["text"])
-    canvas.convert("RGB").save(f"{out_dir}/screenshots-{theme}.jpg", quality=88, optimize=True, progressive=True)
+    canvas.save(f"{out_dir}/screenshots-{theme}.webp", quality=88, method=6)
     print(theme, canvas.size)

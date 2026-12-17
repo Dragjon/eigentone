@@ -25,8 +25,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots-dark.jpg">
-    <img src="docs/images/screenshots-light.jpg" width="100%" alt="Eight screenshots of Eigentone: the graphic EQ over the live spectrum, the parametric EQ, the 350-shape library, the Effects tab, the Presets tab, headphone correction on the Earbuds tab, the strip's drawer with volume in 1% steps and each effect, and Settings">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots-dark.webp">
+    <img src="docs/images/screenshots-light.webp" width="100%" alt="Eight screenshots of Eigentone: the graphic EQ over the live spectrum, the parametric EQ, the 350-shape library, the Effects tab, the Presets tab, headphone correction on the Earbuds tab, the strip's drawer with volume in 1% steps and each effect, and Settings">
   </picture>
 </p>
 
