@@ -11,8 +11,8 @@ Everything Eigentone does, grouped by what you'd use it for.
 
 <p align="center">
   <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.45.0.png" width="30%" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders">
-  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/02-effects-0.45.0.png" width="30%" alt="Effects tab: preset strength, preamp and tone controls">
-  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/07-safe-volume-0.45.0.png" width="30%" alt="Safe volume: the estimated listening level in dBA, how long it's safe for, and how it's worked out">
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/04-effects-0.45.0.png" width="30%" alt="Effects tab: preset strength, preamp and tone controls">
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/06-earbuds-0.45.0.png" width="30%" alt="Earbuds tab: headphone correction and the preset that loads automatically">
 </p>
 
 ## Shape the sound
