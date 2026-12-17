@@ -23,19 +23,18 @@
   <img alt="Kotlin and Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white">
 </p>
 
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.45.0.png" width="24%" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders with their dB scale">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02-parametric-0.45.0.png" width="24%" alt="Parametric EQ: each filter as a handle on the graph, over the live spectrum">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03-shape-library-0.45.0.png" width="24%" alt="Shape library: 350 curves to browse by type, or search">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04-effects-0.45.0.png" width="24%" alt="Effects tab: preset strength, preamp and tone controls">
-</p>
-
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-presets-0.45.0.png" width="24%" alt="Presets tab: search, and your presets with favourites starred first">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06-earbuds-0.45.0.png" width="24%" alt="Earbuds tab, named after what is connected: headphone correction and the preset that loads automatically">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07-volume-drawer-0.45.0.png" width="24%" alt="The strip's drawer open: a volume slider in 1% steps, then each effect with what it's doing">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08-settings-0.45.0.png" width="24%" alt="Settings, with the version beside the title: Advanced controls, then volume, level, stereo and appearance">
-</p>
+<table>
+  <tr>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.45.0.png" width="240" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders with their dB scale"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02-parametric-0.45.0.png" width="240" alt="Parametric EQ: each filter as a handle on the graph, over the live spectrum"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03-shape-library-0.45.0.png" width="240" alt="Shape library: 350 curves to browse by type, or search"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04-effects-0.45.0.png" width="240" alt="Effects tab: preset strength, preamp and tone controls"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-presets-0.45.0.png" width="240" alt="Presets tab: search, and your presets with favourites starred first"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06-earbuds-0.45.0.png" width="240" alt="Earbuds tab, named after what is connected: headphone correction and the preset that loads automatically"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07-volume-drawer-0.45.0.png" width="240" alt="The strip's drawer open: a volume slider in 1% steps, then each effect with what it's doing"></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08-settings-0.45.0.png" width="240" alt="Settings, with the version beside the title: Advanced controls, then volume, level, stereo and appearance"></td>
+  </tr>
+</table>
 
 > *Eigentones are the natural resonant tones of an enclosed space. "Eigen" is German for "own", so the name reads as "your own tone".*
 
