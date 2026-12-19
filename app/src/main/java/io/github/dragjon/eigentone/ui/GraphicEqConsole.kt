@@ -518,8 +518,9 @@ private fun Faders(
             if (sweeping) return@LaunchedEffect
             if (placed[0] && selected !in 0 until bands) return@LaunchedEffect
             val gutter = with(density) { DB_GUTTER_DP.dp.toPx() }
-            val slot = (contentPx - gutter) / bands
-            val left = gutter + slot * (if (selected in 0 until bands) selected else bands / 2)
+            val edge = with(density) { FADER_EDGE_DP.dp.toPx() }
+            val slot = (contentPx - gutter - 2 * edge) / bands
+            val left = gutter + edge + slot * (if (selected in 0 until bands) selected else bands / 2)
             val right = left + slot
             if (!placed[0]) {
                 val middle = (left + slot / 2 - viewPx / 2).toInt().coerceIn(0, maxOf(0, (contentPx - viewPx).toInt()))
@@ -535,7 +536,7 @@ private fun Faders(
 
         // Each fader's level sits above it. With one decimal when it fits, whole dB when it doesn't, and in
         // two staggered rows when even that is wider than a fader.
-        val slotPx = (contentPx - with(density) { DB_GUTTER_DP.dp.toPx() }) / bands
+        val slotPx = (contentPx - with(density) { (DB_GUTTER_DP + 2 * FADER_EDGE_DP).dp.toPx() }) / bands
         val gap = with(density) { 3.dp.toPx() }
         val fitsDecimal = measurer.measure("+10.5", labelStyle).size.width + gap
         val fitsWhole = measurer.measure("-10", labelStyle).size.width + gap
@@ -572,7 +573,8 @@ private fun Faders(
                         .pointerInput(bands, smooth, scrolling, viewPx, railTopDp, labelSpaceDp) {
                             val bottomLabels = labelSpaceDp.dp.toPx()
                             val gutter = DB_GUTTER_DP.dp.toPx()
-                            fun bandAt(x: Float) = (((x - gutter) / (size.width - gutter)) * bands).toInt().coerceIn(0, bands - 1)
+                            val edge = FADER_EDGE_DP.dp.toPx()
+                            fun bandAt(x: Float) = (((x - gutter - edge) / (size.width - gutter - 2 * edge)) * bands).toInt().coerceIn(0, bands - 1)
                             fun dbAt(y: Float): Double {
                                 val top = railTopDp.toPx()
                                 val height = size.height - bottomLabels - top
@@ -686,7 +688,11 @@ private fun Faders(
                     val railTop = railTopDp.toPx()
                     val height = size.height - bottomLabels - railTop
                     val gutter = DB_GUTTER_DP.dp.toPx()
-                    val slot = (size.width - gutter) / bands
+                    // Room at each end of the bank, so the selected fader's halo, wider than its own share, isn't cut
+                    // off at the first or last fader (user report).
+                    val edge = FADER_EDGE_DP.dp.toPx()
+                    val start = gutter + edge
+                    val slot = (size.width - start - edge) / bands
                     val rail = 2.dp.toPx()
                     // Caps are as wide as the layout allows, so they read as faders even with 31 bands.
                     val capWidth = (slot * 0.76f).coerceAtMost((if (scrolling) 30 else 22).dp.toPx())
@@ -700,11 +706,20 @@ private fun Faders(
                     drawLine(Palette.Outline, Offset(gutter, zero), Offset(size.width, zero), strokeWidth = 1f)
 
                     if (smooth) {
-                        drawSmoothCurve(shown, selected, gutter, slot, height, zero, yOf)
-                    } else shown.forEachIndexed { i, gain ->
+                        drawSmoothCurve(shown, selected, start, slot, height, zero, yOf)
+                    } else {
+                    // The selected handle's halo, as large as the parametric EQ's around its active node: twice the
+                    // handle across (user decision). Drawn first, under every fader, so it can spread past its own
+                    // share of the width without covering a neighbour's handle.
+                    if (selected in shown.indices) {
+                        val handle = minOf(capWidth, (if (scrolling) FADER_HANDLE_SCROLL_DP else FADER_HANDLE_DP).dp.toPx()) / 2
+                        val radius = if (scrolling && !fill) handle + FADER_HANDLE_GROW_DP.dp.toPx() else handle
+                        drawCircle(Palette.LitFill.copy(alpha = HALO_ALPHA), radius * 2f, Offset(start + slot * selected + slot / 2, yOf(shown[selected])))
+                    }
+                    shown.forEachIndexed { i, gain ->
                         // A slider stood on end, drawn as quietly as the graph (user decision): a thin track lit from
                         // 0 dB, and a hollow ring for a handle, as the parametric EQ's nodes are, filled while selected.
-                        val centre = gutter + slot * i + slot / 2
+                        val centre = start + slot * i + slot / 2
                         val isSelected = i == selected
                         val track = minOf(FADER_TRACK_DP.dp.toPx(), slot * 0.4f)
                         val ends = CornerRadius(track / 2)
@@ -741,9 +756,6 @@ private fun Faders(
                         // never overlap their neighbours; where there's no room for a gap, there's none.
                         val room = (slot / 2 - radius).coerceAtLeast(0f)
                         val gap = minOf(FADER_HANDLE_GAP_DP.dp.toPx(), room)
-                        val halo = minOf(FADER_HALO_DP.dp.toPx(), maxOf(room, 2.dp.toPx()))
-                        // The halo marks the selected fader in every view, grown or not.
-                        if (isSelected) drawCircle(Palette.LitFill.copy(alpha = 0.22f), radius + halo, Offset(centre, y))
                         // The gap sets a handle apart from its track; the selected one's halo does that instead.
                         if (!isSelected && gap > 0.5f) drawCircle(Palette.Surface, radius + gap, Offset(centre, y))
                         if (isSelected) {
@@ -755,11 +767,12 @@ private fun Faders(
                         }
 
                     }
+                    }
 
                     labelledBands.forEach { i ->
                         val label = GraphicEq.formatFrequency(freqs[i]).replace(" kHz", "k").replace(" Hz", "")
                         val measured = measurer.measure(label, labelStyle)
-                        val centre = gutter + slot * i + slot / 2
+                        val centre = start + slot * i + slot / 2
                         drawText(
                             measured,
                             topLeft = Offset(
@@ -782,7 +795,7 @@ private fun Faders(
                             },
                         )
                         val measured = measurer.measure(text, style)
-                        val centre = gutter + slot * i + slot / 2
+                        val centre = start + slot * i + slot / 2
                         val row = if (valueRows > 1) i % valueRows else 0
                         drawText(
                             measured,
@@ -955,8 +968,8 @@ private const val FADER_HANDLE_DP = 16
 private const val FADER_HANDLE_SCROLL_DP = 20
 private const val FADER_HANDLE_GROW_DP = 5
 private const val FADER_HANDLE_GAP_DP = 3
-/** Small enough that the halo of the first or last fader stays inside its own space, clear of the bank's edges. */
-private const val FADER_HALO_DP = 4
+/** The selected handle's halo, as see-through as the parametric EQ's around its active node. */
+private const val HALO_ALPHA = 0.25f
 
 /** How far below the bottom of the travel the frequencies sit: past the largest handle, grown and haloed. */
 private const val LABEL_DROP_DP = 12
@@ -1123,6 +1136,9 @@ private const val VALUE_ROW_DP = 13
 
 private fun formatLevel(db: Double) = signedDb(db)
 private const val DB_GUTTER_DP = 24
+
+/** Room at each end of the faders for the selected one's halo, which spreads past its own share of the width. */
+private const val FADER_EDGE_DP = 10
 private val LABEL_FREQS = setOf(62.5, 63.0, 250.0, 1000.0, 4000.0, 16000.0)
 
 /**

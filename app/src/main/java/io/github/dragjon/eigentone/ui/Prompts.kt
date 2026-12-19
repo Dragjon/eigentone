@@ -1,5 +1,13 @@
 package io.github.dragjon.eigentone.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import io.github.dragjon.eigentone.R
 import androidx.compose.ui.res.stringResource
 import android.content.ClipData
@@ -240,24 +248,102 @@ fun appLabel(context: Context, packageName: String): String = runCatching {
     manager.getApplicationLabel(manager.getApplicationInfo(packageName, 0)).toString()
 }.getOrDefault(packageName)
 
+/**
+ * The way past Android's restricted setting, all at once: what blocks it, then both steps, each with a button to its
+ * screen. Xiaomi's App info has Allow restricted settings as the last row of the page, where stock Android puts it
+ * under ⋮ (seen on a Redmi Note 12).
+ */
+@Composable
+fun RestrictedAccessSteps() {
+    val context = LocalContext.current
+    val xiaomi = android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+    // One panel, set apart from the explanation above it, with each step a row that opens its own screen, so the
+    // steps read as a short list rather than a wall of text and buttons (user report: cluttered).
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(PanelShape)
+            .background(Palette.Surface)
+            .padding(vertical = 12.dp),
+    ) {
+        Text(
+            stringResource(R.string.ui_media_restricted),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.Text,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        RestrictedStep(
+            1,
+            stringResource(R.string.ui_media_restricted_step1),
+            stringResource(if (xiaomi) R.string.ui_media_restricted_where_xiaomi else R.string.ui_media_restricted_where),
+        ) { context.startActivity(MediaWatcher.appInfoIntent(context)) }
+        RestrictedStep(2, stringResource(R.string.ui_media_restricted_step2), stringResource(R.string.ui_media_restricted_step2_where)) {
+            context.startActivity(MediaWatcher.accessIntent())
+        }
+        Text(
+            stringResource(R.string.ui_media_restricted_missing),
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.TextDim,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun RestrictedStep(number: Int, title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Palette.LitFill),
+            contentAlignment = Alignment.Center,
+        ) { Text(number.toString(), style = MaterialTheme.typography.labelLarge, color = Palette.OnLit) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Palette.TextDim,
+            modifier = Modifier.padding(start = 8.dp).size(20.dp),
+        )
+    }
+}
+
 /** Lets each music or video app have its own preset. Needs access that Android treats as sensitive. */
 @Composable
 fun PerAppSection(state: AppState) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(MediaWatcher.isAllowed(context)) }
+    var restricted by remember { mutableStateOf(MediaWatcher.restricted(context)) }
     LifecycleResumeEffect(Unit) {
         allowed = MediaWatcher.isAllowed(context)
+        restricted = MediaWatcher.restricted(context)
         onPauseOrDispose { }
     }
     val playing by Repo.playingApp.collectAsStateWithLifecycle()
 
-    SettingsSection(stringResource(R.string.ui_per_app_presets), trailing = { InfoButton(Help.perApp) }) {
+    SettingsSection(stringResource(R.string.ui_per_app_presets), tip = Help.perApp) {
+        if (!allowed && restricted) {
+            SettingBlock { RestrictedAccessSteps() }
+            return@SettingsSection
+        }
         if (!allowed) {
             ActionRow(
                 stringResource(R.string.ui_allow_per_app_presets),
                 Help.perAppAccess,
                 detail = stringResource(R.string.ui_android_lists_this_under_notification_ac),
-            ) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            ) { context.startActivity(MediaWatcher.accessIntent()) }
             return@SettingsSection
         }
         val app = playing
@@ -275,9 +361,9 @@ fun PerAppSection(state: AppState) {
                 ) { Text(stringResource(R.string.ui_use_for_this_app, state.current.name), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
-        RowDivider()
         // Layering keeps the device's preset and adds the app's over it, so an app can be tuned relative to everything
-        // else without losing the headphones' own preset (tester feedback).
+        // else without losing the headphones' own preset (tester feedback). With its choice, in one group.
+        RowGroup {
         SwitchSetting(
             stringResource(R.string.ui_stack_app_presets),
             Help.stackApps,
@@ -286,9 +372,7 @@ fun PerAppSection(state: AppState) {
         ) { Repo.setStacking(it) }
         if (state.stackAppPresets) {
             val methods = io.github.dragjon.eigentone.data.StackMethod.entries
-            // Its own row, after a divider, like every other labelled choice (tester feedback).
-            RowDivider()
-            SettingBlock(header = true) {
+            SettingBlock {
                 SettingLabel(stringResource(R.string.ui_stack_method), Help.stackMethod)
                 SlidingToggle(
                     options = methods.map { ToggleOption(stringResource(stackMethodLabel(it))) },
@@ -303,6 +387,7 @@ fun PerAppSection(state: AppState) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
+        }
         }
         state.appProfiles.forEach { (packageName, presetId) ->
             RowDivider()
@@ -354,7 +439,7 @@ fun DiagnosticsSection(status: EngineStatus, output: OutputInfo, onConsole: () -
         }
     }
 
-    SettingsSection(stringResource(R.string.ui_troubleshooting)) {
+    SettingsSection(stringResource(R.string.ui_troubleshooting), contents = stringResource(R.string.ui_fold_troubleshooting)) {
         if (!status.hasControl && rivals.isNotEmpty()) {
             Text(
                 stringResource(R.string.ui_another_audio_app_has_control_try, rivals.joinToString()),
@@ -368,6 +453,7 @@ fun DiagnosticsSection(status: EngineStatus, output: OutputInfo, onConsole: () -
             if (copied) stringResource(R.string.ui_copied) else stringResource(R.string.ui_copy_status_details),
             Help.diagnostics,
             opens = false,
+            actionIcon = androidx.compose.ui.res.painterResource(R.drawable.ic_copy),
         ) {
             val text = buildList {
                 add(CrashLog.deviceSummary(context))

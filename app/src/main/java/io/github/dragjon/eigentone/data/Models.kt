@@ -54,6 +54,26 @@ data class Tone(
     val graphicBands: Int = GraphicEq.DEFAULT_BANDS,
     /** 0 is off, 1 is the strongest. */
     val surround: Double = 0.0,
+    /**
+     * Which kind of width [surround] sets, as a [WidthKind]'s name. Text, so a kind added later can't stop a file
+     * loading; empty until chosen, when the phone-wide switch from before decides.
+     */
+    val width: String = "",
+    /** Crossfeed for headphones: 0 is off, 1 is the strongest. */
+    val crossfeed: Double = 0.0,
+    /**
+     * Studio's impulse response, as a [Studio] id: `file:` and a name for one loaded by the user, `builtin:` and a
+     * name for one that comes with Eigentone. Empty when none is chosen.
+     */
+    val studio: String = "",
+    /** How much of the sound goes through Studio's impulse response: 0 is off, 1 is all of it. */
+    val studioMix: Double = 0.0,
+    /**
+     * How much of each channel goes into the other: 0 is off, 1 is mono, through Android's own Mono audio. Between,
+     * media is blended through shell access, which adds a little delay. See [Mono].
+     */
+    @Serializable(with = MonoAmountSerializer::class)
+    val mono: Double = 0.0,
     /** Scales every EQ change in the preset: 0 is flat, 1 is as designed, 1.5 is stronger. */
     val strength: Double = 1.0,
     /** Scales the preset's own filters, such as a headphone correction: 0 removes them, 1 is as designed. */
@@ -296,6 +316,25 @@ data class AppState(
     val customShapes: List<CustomShape> = emptyList(),
     /** App package to preset id. */
     val appProfiles: Map<String, String> = emptyMap(),
+    /** Each app's own volume, from 0 to [AppVolumes.MAX], by package, as set by hand. See [AppVolumes]. */
+    val appVolumes: Map<String, Double> = emptyMap(),
+    /** Whether apps' loudness is evened out. See [LoudnessMatch]. */
+    val evenOutApps: Boolean = false,
+    /** Apps left out of evening out, by package, which play at their own volume. */
+    val evenOutLeftOut: Set<String> = emptySet(),
+    /** What's been learned of each app's loudness, as [LoudnessMatch.Learned] text, by package. */
+    val appLoudness: Map<String, String> = emptyMap(),
+    /**
+     * Whether video apps' sound skips the stage, so it stays in step with the picture, without Width, Crossfeed,
+     * Studio and reverb. On by default.
+     */
+    val videoInSync: Boolean = true,
+    /** Whether games' sound skips the stage, the same way. On by default. */
+    val gamesInSync: Boolean = true,
+    /** Rooms designed and named for Studio's library. */
+    val studioRooms: List<StudioRoom> = emptyList(),
+    /** The Bluetooth codec chosen for each output, as [BtCodec.Choice] text, such as `LDAC:BEST`. */
+    val codecChoices: Map<String, String> = emptyMap(),
     /**
      * Layers the playing app's preset over the device's, rather than switching to it, so an app can be tuned relative
      * to everything else while the headphones keep their own preset (tester feedback). Off, an app's preset replaces
@@ -328,6 +367,11 @@ data class AppState(
     val stateVersion: Int = 0,
     val listeningMode: ListeningMode = ListeningMode.NOISE_CANCELLING,
     val analyser: Boolean = false,
+    /**
+     * Measures the music's level for Safe volume's graph without the analyser's spectrum, so the graph isn't empty
+     * for someone who never turned the analyser on (user request). Both need the microphone permission.
+     */
+    val measureLevel: Boolean = false,
     val limiterThresholdDb: Double = -1.0,
     val limiterAttackMs: Double = 1.0,
     val limiterReleaseMs: Double = 60.0,
@@ -487,6 +531,17 @@ data class AppState(
                 fun merged(preset: Preset) = preset.copy(tone = preset.tone.withMergedBass())
                 state.copy(current = merged(state.current), presets = state.presets.map(::merged))
             }
+            .withStudioCachesNamed()
+    }
+
+    /** Presets pointed at a designed room's cached file, which the library once listed, get the room itself. */
+    private fun withStudioCachesNamed(): AppState {
+        val designs = StudioLibrary.rooms.map { it.id } + studioRooms.mapNotNull { RoomDesign.parse(it.design)?.id() }
+        fun named(preset: Preset): Preset {
+            val id = Studio.fromCache(preset.tone.studio, designs)
+            return if (id == preset.tone.studio) preset else preset.copy(tone = preset.tone.copy(studio = id))
+        }
+        return copy(current = named(current), presets = presets.map(::named))
     }
 
     /** Moves settings saved by older versions into the current preset, so nobody's sound changes. */
@@ -645,6 +700,8 @@ data class EngineStatus(
     val announcedApps: List<String> = emptyList(),
     /** Package names of the apps the reverb is really attached to right now. */
     val reverbApps: List<String> = emptyList(),
+    /** The reverb reaches every app's media, through shell access. */
+    val reverbEveryApp: Boolean = false,
 )
 
 object BuiltIns {

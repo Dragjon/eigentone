@@ -7,12 +7,12 @@ Everything Eigentone does, grouped by what you'd use it for.
 > [!TIP]
 > Most of this is tucked away until you want it. With **Advanced controls** off, the app shows the essentials, and anything you've changed always stays in view. Switch it on under Settings → Controls to see every control.
 
-**On this page:** [Shape the sound](#shape-the-sound) · [Fit it to you](#fit-it-to-your-headphones-and-your-ears) · [Find problems by ear](#find-problems-by-ear) · [Volume and hearing safety](#volume-and-hearing-safety) · [Dynamics and space](#dynamics-and-space) · [Presets and automation](#presets-and-automation) · [Using the app](#using-the-app)
+**On this page:** [Shape the sound](#shape-the-sound) · [Fit it to you](#fit-it-to-your-headphones-and-your-ears) · [Find problems by ear](#find-problems-by-ear) · [Volume and hearing safety](#volume-and-hearing-safety) · [Dynamics and space](#dynamics-and-space) · [Shell access](#shell-access) · [Presets and automation](#presets-and-automation) · [Using the app](#using-the-app)
 
 <p align="center">
-  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.45.0.png" width="30%" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders">
-  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/04-effects-0.45.0.png" width="30%" alt="Effects tab: preset strength, preamp and tone controls">
-  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/06-earbuds-0.45.0.png" width="30%" alt="Earbuds tab: headphone correction and the preset that loads automatically">
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/01-equaliser-0.46.0.png" width="30%" alt="Equaliser tab: the EQ curve over the live spectrum, and the graphic EQ faders">
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/04-effects-0.46.0.png" width="30%" alt="Effects tab: crossfeed, mono and Studio, through shell access">
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/06-earbuds-0.46.0.png" width="30%" alt="Earbuds tab: headphone correction and the preset that loads automatically">
 </p>
 
 ## Shape the sound
@@ -58,20 +58,36 @@ Everything Eigentone does, grouped by what you'd use it for.
 |---|---|
 | **Volume in 1% steps** | A volume slider at the top of the strip's drawer, on every tab. Android's steps are about 7% apart, so Eigentone turns the sound down by the rest between them. The phone's buttons still move by Android's steps. |
 | **Safe volume** | For headphones and earbuds: about how loud the sound is at your ears, in dBA, and how long a week that's safe, by the WHO's safe listening standard. It's worked out from the phone's volume, how loud your headphones get and what Eigentone's sound adds, with a chart of which ranges of sound raise the level most, with and without Eigentone. |
+| **Live level** | Safe volume's graph draws the music's level as it plays, from the live analyser or its own switch, so it works with the spectrum off. |
 | **Your headphones' level** | Nearly 400 wired models from their makers' figures, found from your correction preset or picked by hand, and volume-limited children's headphones. Adjust the estimate if you know your headphones play louder or quieter. |
 
 ## Dynamics and space
 
 | Feature | What it does |
 |---|---|
-| **Clarity** | A dynamic EQ, with a harshness tamer and a boom tamer that only act while those ranges get loud. |
-| **Multiband compressor** | Free, fully adjustable and saved per preset, with three bands, adjustable crossovers, a live response curve and starting styles. An All tab sets a setting on every band at once. |
+| **Clarity** | A dynamic EQ, with a harshness tamer and a boom tamer that only act while those ranges get loud. Beside the compressor they tighten its band by their amount. |
+| **Multiband compressor** | Free, fully adjustable and saved per preset, with three bands, adjustable crossovers, a live response curve and starting styles. An All tab sets a setting on every band at once. Thresholds follow the preamp, so automatic headroom never changes how hard it works. |
 | **Volume leveller** | Slowly evens out loud and quiet passages, which helps when apps and tracks differ in level. |
 | **Night mode** | Keeps loud moments down for quiet listening, on a schedule if you like. |
 | **Quiet listening** | Equal-loudness compensation from the ISO 226 contours, which adds back the bass and treble you stop hearing at low volume, with a usual volume per pair of headphones. |
 | **Limiter** | Catches peaks before they clip, with adjustable timing under Advanced controls. |
-| **Stereo** | Balance, kept for each device, stereo width and virtual surround. |
-| **Reverb** | Small, medium and large rooms, medium and large halls, and a plate, on apps that announce their audio. |
+| **Stereo** | Balance, kept for each device, stereo width and virtual surround. With shell access, real width, crossfeed and mono too. |
+| **Reverb** | Small, medium and large rooms, medium and large halls, and a plate. Every app with shell access, otherwise apps that announce their audio. |
+
+## Shell access
+
+Android only lets an EQ app shape each channel on its own. Shell access gives Eigentone the access Android's own developer tools have, through wireless debugging on the phone itself, with no root and no computer, so it can work on every app's sound as it plays. It's set up once and keeps working with wireless debugging off. The Shizuku app works too.
+
+| Feature | What it does |
+|---|---|
+| **Mono** | Blends left and right, from a little to full mono, saved with each preset. Calls, alarms and notifications are left as they are. |
+| **Real stereo width** | Widens everything already in stereo by mixing the channels, keeping the bass centred. |
+| **Crossfeed** | Sends some of each side's lower sound to the other ear, as speakers would, at the strengths bs2b uses. |
+| **Studio** | Plays every app through an impulse response. Two studio speaker setups recorded with a dummy head (SADIE II), 31 everyday places recorded by MIT, a Gothic chapel, your own WAV files including HeSuVi's, or a room you design from its size, reverb time and brightness. |
+| **App volumes** | A volume for each app, from muted to twice as loud, and **Even out apps**, which learns how loud each plays and brings them together. |
+| **Bluetooth codec** | The codec playing and LDAC's live bitrate, a codec and LDAC quality kept per pair of headphones, and a quiet warning with a fix when the sound keeps breaking up. |
+| **In sync** | These effects add about 90 ms, so apps that play video and games can skip them while the EQ still applies. |
+| **Handy extras** | Finer volume readings on phones that keep finer steps, and every permission Eigentone asks for, allowed in one tap. |
 
 ## Presets and automation
 

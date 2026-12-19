@@ -10,6 +10,7 @@ data class Tip(@StringRes val title: Int, @StringRes val body: Int, val text: St
 /** Every explanation in one place, so the wording stays consistent. */
 object Help {
     val power = Tip(R.string.help_power_title, R.string.help_power_body)
+    val everyPreset = Tip(R.string.help_every_preset_title, R.string.ui_settings_scope)
 
     val analyser = Tip(R.string.help_analyser_title, R.string.help_analyser_body)
     val filterEnabled = Tip(R.string.help_filter_enabled_title, R.string.help_filter_enabled_body)
@@ -85,10 +86,25 @@ object Help {
     val graphicSmooth = Tip(R.string.help_graphic_smooth_title, R.string.help_graphic_smooth_body)
 
     val stereoWidth = Tip(R.string.help_stereo_width_title, R.string.help_stereo_width_body)
+    val widthKind = Tip(R.string.ui_width_kind, R.string.help_width_kind_body)
+    val crossfeed = Tip(R.string.ui_crossfeed, R.string.help_crossfeed_body)
+    val studio = Tip(R.string.ui_studio, R.string.help_studio_body)
+    val videoInSync = Tip(R.string.ui_video_in_sync, R.string.help_video_in_sync_body)
+    val gamesInSync = Tip(R.string.ui_games_in_sync, R.string.help_games_in_sync_body)
+    val studioResponse = Tip(R.string.ui_studio_response, R.string.help_studio_response_body)
+    val roomDesign = Tip(R.string.ui_studio_design, R.string.help_room_design_body)
+    val evenOutApps = Tip(R.string.ui_even_out_apps, R.string.help_even_out_body)
+    val appVolume = Tip(R.string.ui_app_volume, R.string.help_app_volume_body)
+    val btCodec = Tip(R.string.ui_codec, R.string.help_codec_body)
+    val ldacQuality = Tip(R.string.ui_ldac_quality, R.string.help_ldac_body)
+    val btBreakups = Tip(R.string.help_breakups_title, R.string.help_breakups_body)
+    val mono = Tip(R.string.help_mono_title, R.string.help_mono_body)
+    val shellAccess = Tip(R.string.help_shell_access_title, R.string.help_shell_access_body)
     val surround = Tip(R.string.help_surround_title, R.string.help_surround_body)
     val systemSurround = Tip(R.string.help_system_surround_title, R.string.help_system_surround_body)
     val balance = Tip(R.string.help_balance_title, R.string.help_balance_body)
     val safeVolume = Tip(R.string.help_safe_volume_title, R.string.help_safe_volume_body)
+    val safeMeasure = Tip(R.string.ui_safe_measure, R.string.help_safe_measure_body)
     val safeVolumeRanges = Tip(R.string.help_safe_ranges_title, R.string.help_safe_ranges_body)
     val safeHeadphones = Tip(R.string.help_safe_headphones_title, R.string.help_safe_headphones_body)
     val safeTrim = Tip(R.string.help_safe_trim_title, R.string.help_safe_trim_body)
@@ -152,4 +168,10 @@ object Help {
     val statusRepairs = Tip(R.string.help_status_repairs_title, R.string.help_status_repairs_body)
     val statusOutput = Tip(R.string.help_status_output_title, R.string.help_status_output_body)
     val statusApps = Tip(R.string.help_status_apps_title, R.string.help_status_apps_body)
+
+    /**
+     * Settings that keep their own ⓘ inside a section: risky or easy to misread, so the explanation is at hand where
+     * they're changed. Everything else is explained under the section's ⓘ.
+     */
+    val rowTips: Set<Tip> by lazy { setOf(engineMode, lowLatency, restore, reset) }
 }

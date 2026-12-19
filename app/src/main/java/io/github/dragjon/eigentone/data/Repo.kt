@@ -50,9 +50,28 @@ object Repo {
     val level = MutableStateFlow<OutputLevel?>(null)
     private var peakHeldSince = 0L
 
+    /**
+     * The last half minute of readings, kept whichever tab is shown, so Safe volume's line carries on behind the page
+     * rather than jumping when it's seen again (user report).
+     */
+    val liveLevel = LiveLevel()
+
+    /** When [liveLevel] last took a reading, from the analyser or the background meter, so its graph can follow. */
+    val liveLevelAt = MutableStateFlow(0L)
+
+    /** Adds a reading to Safe volume's history, from either meter. */
+    fun addLiveLevel(atMs: Long, rmsDb: Float, peakDb: Float) {
+        liveLevel.add(atMs, rmsDb, peakDb)
+        liveLevelAt.value = atMs
+    }
+
+    /** Whether the analyser runs on screen, so the background level meter knows to step aside. */
+    val analyserOnScreen = MutableStateFlow(false)
+
     /** Takes a new reading from the analyser, holding the highest recent peak. */
     fun updateLevel(peakDb: Float, rmsDb: Float) {
         val now = android.os.SystemClock.uptimeMillis()
+        addLiveLevel(now, rmsDb, peakDb)
         val before = level.value
         if (before == null) {
             level.value = OutputLevel(peakDb, rmsDb)

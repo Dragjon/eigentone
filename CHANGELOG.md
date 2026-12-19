@@ -7,7 +7,36 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 > [!NOTE]
 > Every release is a pre-release until the first official one.
 
-**Releases:** [0.45.0](#0450) · [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
+**Releases:** [0.46.0](#0460) · [0.45.0](#0450) · [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
+
+## 0.46.0
+
+**Shell access, the sound no EQ app could reach.** Android only lets an EQ app shape each channel on its own, so mono, real width, crossfeed and speaker sound were out of reach without root. Eigentone can now give itself the access Android's own developer tools have, through wireless debugging on the phone itself. No root and no computer, and it's set up once. Then it works on every app's sound as it plays.
+
+- **Mono**, from a little blend to full mono, saved with each preset, so one app can play in mono while the rest stay in stereo (issue #4).
+- **Real stereo width.** The sound is widened by mixing the channels, with the bass kept in the centre, instead of leaning ranges left and right with an EQ.
+- **Crossfeed** for headphones, at the strengths bs2b uses, so sound panned hard to one side stops tiring your ears.
+- **Studio.** Hear headphones as a pair of studio speakers in front of you, recorded with a dummy head at the University of York (SADIE II). Or put the music in one of 31 everyday places recorded by MIT, from a car to a chapel, or in a Gothic chapel in Aachen Cathedral. Load your own impulse response, including HeSuVi files, or design a room from its size, reverb time and brightness.
+- **Reverb for every app**, not only the apps that announce their audio.
+- **A volume for each app**, from muted to twice as loud, and **Even out apps**, which learns how loud each app plays and brings them together.
+- **Bluetooth codec.** See the codec playing, with LDAC's live bitrate, choose another, fix LDAC's quality, and get a quiet warning with a fix when the connection keeps breaking up.
+- **Finer volume readings** on phones that keep finer steps, and every permission Eigentone asks for, allowed in one tap.
+- **Keeps going without wireless debugging.** Once set up, it works on Wi-Fi or mobile data with wireless debugging off. After a restart or an update, Eigentone switches wireless debugging on for about half a minute on Wi-Fi to start again, then off. A notification guides pairing, from turning on Developer options to typing the code. Shizuku works too.
+- **Video and games stay in sync.** These effects add about 90 ms, so apps that play video and games can skip them while your EQ still applies.
+
+Also new:
+
+- **Safe volume measures the music without the analyser.** A switch under the graph draws the level as music plays, so the graph works with the spectrum off.
+- **Night mode, the leveller, the compressor, Bass character and dynamic filters follow your preamp.** They used to treat a preset turned down by its preamp as quieter music, so night mode made music louder and the compressor eased off as automatic headroom grew.
+- **The harshness and boom tamers work alongside the compressor**, tightening its band by their amount instead of doing nothing below about half.
+- **The preamp says when headroom holds it.** Automatic headroom keeps the level low enough that boosts don't clip, and the preamp now says what it's held at.
+- **Balance is Eigentone's own**, per device, with no extra access needed.
+- **Help past Android's restricted setting.** When Eigentone was installed from a file, Android blocks access to what's playing until you allow it. Eigentone now shows the two steps, with Xiaomi's App info in mind.
+- **Fixes:**
+  - Settings lost after a call or a change of output on some phones are now applied by setting the effect up again, and the debug log shows each output's format (issue #5).
+  - The phone's own surround went silent on Android 14 when turned on after Eigentone's EQ. Eigentone's effect now moves in front of it.
+  - The graphic EQ's first and last faders show their whole halo when selected.
+  - Safe volume's ring takes the graph's colour in both themes.
 
 ## 0.45.0
 

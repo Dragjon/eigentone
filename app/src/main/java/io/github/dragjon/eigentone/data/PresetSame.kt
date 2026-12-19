@@ -37,7 +37,7 @@ object PresetSame {
                 graphicBands = if (flat) GraphicEq.DEFAULT_BANDS else t.graphicBands,
                 graphicDetail = null,
                 shape = if (flat) null else t.shape?.let { it.copy(faders = it.faders.map(::r)) },
-                surround = r(t.surround), strength = r(t.strength), correction = r(t.correction),
+                surround = r(t.surround), crossfeed = r(t.crossfeed), studioMix = r(t.studioMix), mono = r(t.mono), strength = r(t.strength), correction = r(t.correction),
                 // A preview's level match, never saved.
                 trimDb = 0.0,
                 harshTamer = r(t.harshTamer), boomTamer = r(t.boomTamer),

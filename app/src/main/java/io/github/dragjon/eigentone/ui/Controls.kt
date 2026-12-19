@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -32,6 +33,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -39,6 +41,8 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -115,9 +119,16 @@ fun SettingsSection(
     title: String?,
     trailing: @Composable (() -> Unit)? = null,
     summary: String? = null,
+    /** Help for the section as a whole, listed first under the heading's one ⓘ rather than given a button of its own. */
+    tip: Tip? = null,
+    /**
+     * What's inside, for a section that folds shut and isn't an effect that's on or off, such as one in Settings. Shown
+     * quietly under the heading while it's shut, where [summary] lights up what's on.
+     */
+    contents: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val folds = summary != null && title != null
+    val folds = (summary != null || contents != null) && title != null
     var open by rememberSaveable(title) { mutableStateOf(false) }
     val shown = !folds || open
     // The chevron turns rather than swapping, so it's plain which way the section is going.
@@ -207,6 +218,8 @@ fun SettingsSection(
     val flash = remember { androidx.compose.animation.core.Animatable(0f) }
     val flashScope = rememberCoroutineScope()
     val glow = maxOf(held, flash.value)
+    val view = androidx.compose.ui.platform.LocalView.current
+    val sectionTips = remember(view) { SectionTips(view) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -247,7 +260,12 @@ fun SettingsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(title.uppercase(), style = PanelLegend, color = Palette.TextDim)
+                    // As tall as the ⓘ, with it or without, so every heading sits the same distance above its line.
+                    Row(Modifier.heightIn(min = INFO_BUTTON_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title.uppercase(), style = PanelLegend, color = Palette.TextDim, modifier = Modifier.weight(1f, fill = false))
+                        val tips = (listOfNotNull(tip) + sectionTips.tips).distinct()
+                        if (tips.isNotEmpty()) SectionInfoButton(title, tips)
+                    }
                     // Folds away under the heading as the section opens, and back out as it closes, so the
                     // heading glides into place rather than jumping.
                     AnimatedVisibility(
@@ -258,9 +276,9 @@ fun SettingsSection(
                             fadeOut(tween(FOLD_MS / 2)),
                     ) {
                         Text(
-                            summary.orEmpty(),
+                            summary ?: contents.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (summary == stringResource(R.string.ui_all_off)) Palette.TextDim else Palette.Lit,
+                            color = if (summary == null || summary == stringResource(R.string.ui_all_off)) Palette.TextDim else Palette.Lit,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -283,6 +301,7 @@ fun SettingsSection(
             }
         }
         // Opens downwards and closes back up the same way.
+        val ownResize = remember { mutableStateOf(false) }
         AnimatedVisibility(
             visible = shown,
             enter = expandVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) + fadeIn(tween(FOLD_MS)),
@@ -295,11 +314,103 @@ fun SettingsSection(
                     .clip(PanelShape)
                     .background(Palette.Surface)
                     // Rows appearing or going inside a panel, such as a setting that only shows when it applies,
-                    // grow and shrink it smoothly.
-                    .animateContentSize(tween(FOLD_MS, easing = FastOutSlowInEasing)),
-                content = content,
-            )
+                    // grow and shrink it smoothly. Not while a fold inside is moving, which sizes itself: the two
+                    // chased each other, and the panel trailed its shrinking rows as an empty space (user report).
+                    .then(if (ownResize.value) Modifier else Modifier.animateContentSize(tween(FOLD_MS, easing = FastOutSlowInEasing))),
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalPanelResize provides ownResize) {
+                // A section without a heading has nowhere to gather them, so its rows keep their own.
+                if (title != null) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSectionTips provides sectionTips) { content() }
+                } else {
+                    content()
+                }
+                }
+            }
         }
+    }
+}
+
+/**
+ * Set by a fold inside a panel while it opens or shuts, since it sizes itself, so the panel doesn't animate its size
+ * as well. See [rememberInnerFold].
+ */
+val LocalPanelResize = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * Open or shut state for a fold inside a panel. Changing it takes the panel's own resizing off until the fold has
+ * finished moving, then gives it back.
+ */
+@Composable
+fun rememberInnerFold(): androidx.compose.runtime.MutableState<Boolean> {
+    val open = rememberSaveable { mutableStateOf(false) }
+    val resize = LocalPanelResize.current
+    val scope = rememberCoroutineScope()
+    var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    return remember(open, resize) {
+        object : androidx.compose.runtime.MutableState<Boolean> {
+            override var value: Boolean
+                get() = open.value
+                set(v) {
+                    resize?.value = true
+                    open.value = v
+                    settle?.cancel()
+                    settle = scope.launch {
+                        delay(FOLD_MS + 60L)
+                        resize?.value = false
+                    }
+                }
+            override fun component1() = value
+            override fun component2(): (Boolean) -> Unit = { value = it }
+        }
+    }
+}
+
+/** The size of a heading's ⓘ, which sets the height of every heading's title line. */
+private const val INFO_BUTTON_DP = 32
+
+/** The ⓘ on a section's heading: every explanation in the section, each under its setting's name. */
+@Composable
+private fun SectionInfoButton(title: String, tips: List<Tip>) {
+    var open by remember { mutableStateOf(false) }
+    // Smaller than a row's button, so the heading keeps its height; the ripple still reaches past it.
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .size(INFO_BUTTON_DP.dp)
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 18.dp),
+                role = Role.Button,
+                onClickLabel = null,
+            ) { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Outlined.Info,
+            contentDescription = stringResource(R.string.ui_about_setting, title),
+            tint = Palette.TextDim,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+    if (open) {
+        MotionDialog(
+            onDismissRequest = { open = false },
+            containerColor = Palette.Tooltip,
+            titleContentColor = Palette.Text,
+            textContentColor = Palette.Text,
+            title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    tips.forEach { tip ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(tip.title), style = MaterialTheme.typography.titleSmall)
+                            Text(tip.text ?: stringResource(tip.body), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.ui_done)) } },
+        )
     }
 }
 
@@ -342,6 +453,37 @@ val LocalPageShown = androidx.compose.runtime.staticCompositionLocalOf<() -> Boo
 /** Joins what's on into one short line for a folded section, or says that nothing is. */
 @Composable
 fun foldSummary(parts: List<String>): String = parts.joinToString(" · ").ifEmpty { stringResource(R.string.ui_all_off) }
+
+/**
+ * Rows that belong together, such as a setting and the choice that goes with it, in a well of their own inside the
+ * section, with no divider between them, so they read as one. Dividers alone didn't show which rows went together
+ * (user decision). No divider goes next to a group either: its edge already separates it.
+ *
+ * Drawn as a hairline around the rows on the panel's own colour, with no fill: a raised fill took the tone of unlit
+ * keys, and a sunk one looked like a hole in the panel (user decisions). The panels stay quiet and the grouping comes
+ * from the line and the space. Its corners run parallel to the panel's, and its rows' press flashes to its own (the
+ * Press Shape Rule).
+ */
+@Composable
+fun RowGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_GROUP_INSET_DP.dp, vertical = ROW_GROUP_GAP_DP.dp)
+            // Fainter than a divider, since it runs all the way round (user decision).
+            .border(1.dp, Palette.Line.copy(alpha = ROW_GROUP_LINE_ALPHA), RowGroupShape)
+            .clip(RowGroupShape),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalRowPressShape provides concentric(PANEL_RADIUS_DP - ROW_GROUP_INSET_DP, ROW_PRESS_INSET_DP),
+        ) { content() }
+    }
+}
+
+private const val ROW_GROUP_INSET_DP = 8
+private const val ROW_GROUP_GAP_DP = 6
+private const val ROW_GROUP_LINE_ALPHA = 0.45f
+private val RowGroupShape = concentric(PANEL_RADIUS_DP, ROW_GROUP_INSET_DP)
 
 @Composable
 fun RowDivider() {
@@ -396,9 +538,37 @@ private fun TipHost(tip: Tip, anchor: @Composable (open: () -> Unit) -> Unit) {
     ) { anchor { scope.launch { state.show() } } }
 }
 
+/**
+ * The explanations of a section's settings, gathered under one ⓘ on its heading rather than one beside every row,
+ * which cluttered the screens (user decision). Rows register what they'd have shown while they're on screen.
+ */
+class SectionTips(internal val view: android.view.View) {
+    /** In the order the rows show; a tip shared by several rows is listed once. */
+    internal val tips = androidx.compose.runtime.mutableStateListOf<Tip>()
+}
+
+val LocalSectionTips = androidx.compose.runtime.compositionLocalOf<SectionTips?> { null }
+
+/** Whether a tip keeps its own ⓘ on its row inside a section. */
+private fun keepsOwnButton(tip: Tip): Boolean =
+    // Explaining one figure, such as where an estimate comes from (tester feedback), or a setting that's risky or
+    // easy to misread, whose explanation should be at hand where it's changed.
+    tip.text != null || tip in Help.rowTips
+
 /** Opens an explanation next to the setting. Tapping anywhere else closes it. */
 @Composable
 fun InfoButton(tip: Tip) {
+    val section = LocalSectionTips.current
+    // Only rows on the page itself: a dialog opened from a section keeps its own buttons.
+    if (section != null && section.view === androidx.compose.ui.platform.LocalView.current && !keepsOwnButton(tip)) {
+        androidx.compose.runtime.DisposableEffect(section, tip) {
+            section.tips.add(tip)
+            onDispose { section.tips.remove(tip) }
+        }
+        // As tall as the button was, with no width, so rows keep the height and spacing they were laid out with.
+        androidx.compose.foundation.layout.Spacer(Modifier.height(48.dp))
+        return
+    }
     TipHost(tip) { open ->
         IconButton(onClick = open) {
             Icon(
@@ -442,7 +612,16 @@ internal fun SettingLabel(title: String, tip: Tip?, modifier: Modifier = Modifie
 }
 
 @Composable
-fun SwitchSetting(title: String, tip: Tip, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
+fun SwitchSetting(
+    title: String,
+    tip: Tip,
+    checked: Boolean,
+    detail: String? = null,
+    /** A small "open" icon at the end of the detail line, as on [SliderSetting]. */
+    onOpen: (() -> Unit)? = null,
+    openLabel: String? = null,
+    onChange: (Boolean) -> Unit,
+) {
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier
@@ -455,7 +634,9 @@ fun SwitchSetting(title: String, tip: Tip, checked: Boolean, detail: String? = n
     ) {
         Column(Modifier.weight(1f)) {
             SettingLabel(title, tip)
-            if (detail != null) {
+            if (detail != null && onOpen != null) {
+                DetailWithOpen(detail, onOpen, openLabel, Modifier.padding(bottom = 8.dp))
+            } else if (detail != null) {
                 Text(
                     detail,
                     style = MaterialTheme.typography.bodySmall,
@@ -466,6 +647,67 @@ fun SwitchSetting(title: String, tip: Tip, checked: Boolean, detail: String? = n
         }
         // The whole row toggles and announces itself, so the switch only draws the state.
         Switch(checked = checked, onCheckedChange = null, colors = switchColors(), modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+/**
+ * A setting's detail line ending in a small "open" icon, set in the text like a last word, so it wraps with the text
+ * rather than taking a column of its own. The icon opens where the detail says this is set.
+ */
+@Composable
+fun DetailWithOpen(detail: String, onOpen: () -> Unit, openLabel: String?, modifier: Modifier = Modifier) {
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        append(detail)
+        // A no-break space, so the icon never starts a line alone.
+        append("\u00A0")
+        appendInlineContent(OPEN_ICON, "↗")
+    }
+    val inline = mapOf(
+        OPEN_ICON to androidx.compose.foundation.text.InlineTextContent(
+            androidx.compose.ui.text.Placeholder(
+                width = androidx.compose.ui.unit.TextUnit(1.4f, androidx.compose.ui.unit.TextUnitType.Em),
+                height = androidx.compose.ui.unit.TextUnit(1.4f, androidx.compose.ui.unit.TextUnitType.Em),
+                placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter,
+            ),
+        ) {
+            Icon(
+                androidx.compose.ui.res.painterResource(io.github.dragjon.eigentone.R.drawable.ic_open),
+                contentDescription = openLabel,
+                // The text's own colour, so it reads as part of the sentence.
+                tint = Palette.TextDim,
+                // A round flash, as the app's other icon buttons have, a little wider than the icon itself.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = androidx.compose.material3.ripple(bounded = false, radius = 16.dp),
+                        role = Role.Button,
+                        onClick = onOpen,
+                    ),
+            )
+        },
+    )
+    Text(text, inlineContent = inline, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = modifier)
+}
+
+private const val OPEN_ICON = "open"
+
+/** A row that only shows a state, in the same layout as [ActionRow], with nothing to tap. */
+@Composable
+fun StatusRow(title: String, tip: Tip, detail: String? = null) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            // The inset an ActionRow's press flash adds, so the words line up with the rows around it.
+            .padding(horizontal = ROW_PRESS_INSET_DP.dp, vertical = ROW_PRESS_INSET_DP.dp)
+            .padding(start = 12.dp, end = 4.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        SettingLabel(title, tip)
+        if (detail != null) {
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = Modifier.padding(bottom = 8.dp))
+        }
     }
 }
 
@@ -481,6 +723,14 @@ fun ActionRow(
     enabled: Boolean = true,
     opens: Boolean = true,
     danger: Boolean = false,
+    /**
+     * For a row that acts at once rather than opening something: the icon at its end, which shows it can be tapped as
+     * an opening row's arrow does (user report). A bin for a row that clears something, a tick otherwise.
+     */
+    actionIcon: androidx.compose.ui.graphics.painter.Painter? = null,
+    /** A small "open" icon at the end of the detail line, as on [SliderSetting], such as to shell access. */
+    onOpen: (() -> Unit)? = null,
+    openLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -500,22 +750,38 @@ fun ActionRow(
                 danger -> Palette.Danger
                 else -> Palette.Text
             }
-            SettingLabel(title, tip, color = color)
+            val iconTint = if (enabled) Palette.TextDim else Palette.TextDim.copy(alpha = 0.4f)
+            // A row that acts at once has its icon just before the words, as a button with an icon does, so the two
+            // read as one action. At the row's far end, it looked like a second button (user decision). Rows that open
+            // something keep the arrow at the end, so the two kinds are told apart.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!opens) {
+                    Icon(
+                        actionIcon ?: if (danger) {
+                            androidx.compose.ui.res.painterResource(R.drawable.ic_delete)
+                        } else {
+                            androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Filled.Check)
+                        },
+                        contentDescription = null,
+                        // In the row's own colour, red when it clears something, so icon and words are one.
+                        tint = if (!enabled) iconTint else if (danger) Palette.Danger else Palette.Text,
+                        modifier = Modifier.padding(end = ACTION_ICON_GAP_DP.dp).size(ACTION_ICON_DP.dp),
+                    )
+                }
+                SettingLabel(title, tip, color = color)
+            }
             if (detail != null) {
-                Text(
-                    detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.TextDim,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+                // Under the words, not the icon.
+                val under = Modifier.padding(start = if (opens) 0.dp else (ACTION_ICON_DP + ACTION_ICON_GAP_DP).dp, bottom = 8.dp)
+                if (onOpen != null) {
+                    DetailWithOpen(detail, onOpen, openLabel, under)
+                } else {
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = under)
+                }
             }
         }
         if (opens) {
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = if (enabled) Palette.TextDim else Palette.TextDim.copy(alpha = 0.4f),
-            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (enabled) Palette.TextDim else Palette.TextDim.copy(alpha = 0.4f))
         }
     }
 }
@@ -571,6 +837,9 @@ fun SliderSetting(
     action: String? = null,
     actionEnabled: Boolean = true,
     onAction: () -> Unit = {},
+    /** A small "open" icon at the end of the detail line, to where this is set up, named by [openLabel] for TalkBack. */
+    onOpen: (() -> Unit)? = null,
+    openLabel: String? = null,
 ) {
     val changed = abs(value - default) > (range.endInclusive - range.start) * 0.005f
     // While the handle's held, the number grows a little, as Poweramp's do, so the value being set stands out
@@ -619,6 +888,8 @@ fun SliderSetting(
                 Text(detail.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = Modifier.weight(1f))
                 TextButton(onClick = onAction, enabled = actionEnabled) { Text(action) }
             }
+        } else if (detail != null && onOpen != null) {
+            DetailWithOpen(detail, onOpen, openLabel)
         } else if (detail != null) {
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
         }
@@ -1049,3 +1320,6 @@ private const val BLOCK_SIDE_DP = 16
 private const val BLOCK_TITLED_TOP_DP = 4
 private const val BLOCK_GAP_DP = 12
 private const val VISUAL_GAP_DP = 8
+
+private const val ACTION_ICON_DP = 18
+private const val ACTION_ICON_GAP_DP = 6

@@ -1,5 +1,12 @@
 package io.github.dragjon.eigentone.ui
 
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenuItem
+import io.github.dragjon.eigentone.data.widthChoice
+import io.github.dragjon.eigentone.data.phoneSurround
+import io.github.dragjon.eigentone.data.widthKind
+import io.github.dragjon.eigentone.data.WidthKind
 import androidx.compose.material.icons.filled.Settings
 
 import dev.chrisbanes.haze.hazeEffect
@@ -58,6 +65,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -111,12 +119,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
+import io.github.dragjon.eigentone.data.Mono
 import io.github.dragjon.eigentone.data.NightSchedule
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.dragjon.eigentone.data.ClipRisk
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import io.github.dragjon.eigentone.data.PresetOrganiser
+import io.github.dragjon.eigentone.engine.MonoSwitch
 import io.github.dragjon.eigentone.engine.PresetShortcuts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -147,6 +157,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -236,10 +247,10 @@ private const val MAX_IMPORT_BYTES = 256 * 1024
 private const val MAX_BACKUP_BYTES = 1024 * 1024
 
 /** Brief feedback for actions, shown by the screen's snackbar. */
-private val LocalSnackbar = compositionLocalOf<SnackbarHostState> { error("No snackbar host") }
+internal val LocalSnackbar = compositionLocalOf<SnackbarHostState> { error("No snackbar host") }
 
 /** Messages run on the app's scope, so one shown by a bar that then goes away, such as Undo after Discard, stays. */
-private val LocalSnackScope = compositionLocalOf<CoroutineScope> { error("No snackbar scope") }
+internal val LocalSnackScope = compositionLocalOf<CoroutineScope> { error("No snackbar scope") }
 
 /** Opens the guided listening test from anywhere in the main screens. */
 private val LocalOpenFinder = compositionLocalOf<() -> Unit> { error("No finder") }
@@ -352,6 +363,9 @@ private val LocalOpenFaders = compositionLocalOf<() -> Unit> { error("No expande
 /** Opens the shape library from the graphic EQ. */
 private val LocalOpenShapes =compositionLocalOf<() -> Unit> { error("No shape library") }
 
+/** Opens Studio's library from the Space section. */
+internal val LocalOpenStudio = compositionLocalOf<() -> Unit> { error("No Studio library") }
+
 @Composable
 fun EigentoneApp(onSetEnabled: (Boolean) -> Unit) {
     val state by Repo.state.collectAsStateWithLifecycle()
@@ -382,6 +396,7 @@ fun EigentoneApp(onSetEnabled: (Boolean) -> Unit) {
     var finding by rememberSaveable { mutableStateOf(false) }
     var refining by rememberSaveable { mutableStateOf(false) }
     var browsingShapes by rememberSaveable { mutableStateOf(false) }
+    var browsingStudio by rememberSaveable { mutableStateOf(false) }
     var checkingHearing by rememberSaveable { mutableStateOf(false) }
     var comparing by rememberSaveable { mutableStateOf(false) }
     var sweeping by rememberSaveable { mutableStateOf(false) }
@@ -401,6 +416,7 @@ fun EigentoneApp(onSetEnabled: (Boolean) -> Unit) {
         finding -> Overlay.FINDER
         refining -> Overlay.REFINE
         browsingShapes -> Overlay.SHAPES
+        browsingStudio -> Overlay.STUDIO
         comparingCurves -> Overlay.CURVES
         // After the tools above, so Find your sound opens over the welcome and returns to it.
         !state.welcomeDone -> Overlay.WELCOME
@@ -438,6 +454,7 @@ fun EigentoneApp(onSetEnabled: (Boolean) -> Unit) {
         Overlay.FINDER -> FinderScreen(onSetEnabled = onSetEnabled, onClose = { finding = false })
         Overlay.REFINE -> RefineScreen(onSetEnabled = onSetEnabled, onClose = { refining = false })
         Overlay.SHAPES -> ShapeBrowser(onClose = { browsingShapes = false })
+        Overlay.STUDIO -> StudioLibraryScreen(onClose = { browsingStudio = false })
         Overlay.CURVES -> CurveCompareScreen(onClose = { comparingCurves = false })
         Overlay.WELCOME -> WelcomeScreen(onSetEnabled = onSetEnabled, onFindSound = { finding = true })
         null -> AppScreen(state, status, tab, { tab = it }, beforeSettings, { beforeSettings = it }, scrolls, tabScope, toggleSettings, snackbar, onSetEnabled,
@@ -445,6 +462,7 @@ fun EigentoneApp(onSetEnabled: (Boolean) -> Unit) {
                 finder = { finding = true },
                 refine = { refining = true },
                 shapes = { browsingShapes = true },
+                studio = { browsingStudio = true },
                 hearing = { checkingHearing = true },
                 compare = { comparing = true },
                 sweep = { sweeping = true },
@@ -458,13 +476,14 @@ fun EigentoneApp(onSetEnabled: (Boolean) -> Unit) {
     }
 }
 
-private enum class Overlay { FADERS, PEAKS, CONSOLE, SWEEP, COMPARE, HEARING, FINDER, REFINE, SHAPES, CURVES, WELCOME }
+private enum class Overlay { FADERS, PEAKS, CONSOLE, SWEEP, COMPARE, HEARING, FINDER, REFINE, SHAPES, STUDIO, CURVES, WELCOME }
 
 /** Opens each full screen; passed down, since the screens are chosen above the app's own content. */
 private class OverlayOpeners(
     val finder: () -> Unit,
     val refine: () -> Unit,
     val shapes: () -> Unit,
+    val studio: () -> Unit,
     val hearing: () -> Unit,
     val compare: () -> Unit,
     val sweep: () -> Unit,
@@ -567,6 +586,7 @@ private fun AppScreen(
         LocalOpenFinder provides open.finder,
         LocalOpenRefine provides open.refine,
         LocalOpenShapes provides open.shapes,
+        LocalOpenStudio provides open.studio,
         LocalOpenHearing provides open.hearing,
         LocalOpenCompare provides open.compare,
         LocalOpenSweep provides open.sweep,
@@ -580,16 +600,29 @@ private fun AppScreen(
         },
         // A row in the strip's drawer goes to the tab and section where that effect is set.
         LocalOpenEffect provides { name ->
+            // The audio chain in Settings reaches every stage's setting through here too.
             val (target, section) = when (name) {
                 "Night", "Level" -> Tab.SYSTEM to R.string.ui_dynamics
-                "Ears" -> Tab.HEADPHONES to R.string.ui_your_ears
+                "Input", "Limiter" -> Tab.SYSTEM to R.string.ui_level
+                "Shell" -> Tab.SYSTEM to R.string.ui_shell_access
+                "Chain" -> Tab.SYSTEM to R.string.ui_chain
+                "AppVolume" -> Tab.SYSTEM to R.string.ui_app_volume
+                "PerApp" -> Tab.PRESETS to R.string.ui_per_app_presets
+                "Quiet" -> Tab.HEADPHONES to R.string.ui_quiet_listening
+                "Ears", "Balance" -> Tab.HEADPHONES to R.string.ui_your_ears
+                "Correction" -> Tab.HEADPHONES to R.string.ui_hp_correction
+                "Codec" -> Tab.HEADPHONES to R.string.ui_bluetooth
+                "Device" -> Tab.HEADPHONES to null
+                "EQ" -> Tab.EQ to null
+                "Tone" -> Tab.SOUND to R.string.ui_tone
                 "Comp" -> Tab.SOUND to R.string.ui_compressor
                 "Tame" -> Tab.SOUND to R.string.ui_dynamic_eq
                 else -> Tab.SOUND to R.string.ui_space
             }
             if (target == Tab.SYSTEM && tab != Tab.SYSTEM) setBeforeSettings(tab)
+            if (target != tab) tabScope.launch { scrolls.getValue(target).scrollTo(0) }
             setTab(target)
-            SectionFocus.request = appText(section)
+            SectionFocus.request = section?.let { appText(it) }
         },
     ) {
         Scaffold(
@@ -611,20 +644,29 @@ private fun AppScreen(
                             ),
                         ),
                 )
-                Column(
+                Box(Modifier.fillMaxWidth().padding(top = TAB_BAND_FADE_DP.dp)) {
+                // From the pill's top down to the screen's edge, beside and below it, taps stop here rather than
+                // reaching the page behind, so one that just misses a tab doesn't press a button under the bar (tester
+                // feedback). The fade above still lets the page be tapped and scrolled. It sits behind the tabs rather
+                // than around them: around them, it swallowed their own touches, and a tap that moved at all, as a
+                // finger's does, was taken for a drag and lost (user report).
+                Box(
                     Modifier
-                        .fillMaxWidth()
-                        .padding(top = TAB_BAND_FADE_DP.dp)
-                        // From the pill's top down to the screen's edge, beside and below it, taps stop here rather
-                        // than reaching the page behind, so one that just misses a tab doesn't press a button under
-                        // the bar (tester feedback). The fade above still lets the page be tapped and scrolled.
+                        .matchParentSize()
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) awaitPointerEvent().changes.forEach { it.consume() }
                             }
-                        }
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(start = TAB_PILL_INSET_DP.dp, end = TAB_PILL_INSET_DP.dp, bottom = TAB_PILL_GAP_DP.dp),
+                        },
+                )
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        // As far from the bottom as from the sides, counting the gesture bar's own room, rather than a
+                        // gap on top of it, which left the pill floating about twice as high as it sat from the sides
+                        // (user report, Galaxy A54).
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets(bottom = TAB_PILL_INSET_DP.dp)))
+                        .padding(start = TAB_PILL_INSET_DP.dp, end = TAB_PILL_INSET_DP.dp),
                 ) {
                 // Settings lives in the top bar, which leaves the bottom for the four everyday tabs. They share
                 // the width equally, with labels of similar length, so the spacing is even edge to edge.
@@ -660,6 +702,7 @@ private fun AppScreen(
                             }
                         }
                     }
+                }
                 }
                 }
                 }
@@ -1122,10 +1165,20 @@ private fun TopBar(
         Row(Modifier.padding(start = 8.dp).tourTarget(TourStop.POWER), verticalAlignment = Alignment.CenterVertically) {
             if (state.enabled) BypassButton(state.bypass)
             val view = androidx.compose.ui.platform.LocalView.current
+            // A shell in the thumb while shell access is running, so it's plain at a glance whether Studio, crossfeed
+            // and the rest can work. It isn't an effect, so it stays out of the strip (user decision).
+            val shell by io.github.dragjon.eigentone.engine.MonoSwitch.status.collectAsStateWithLifecycle()
+            val shellRunning = shell.stageReady
+            val shellWords = stringResource(R.string.ui_power_shell_running)
             Switch(
                 // In the second accent, since it's the switch that matters most (user decision).
                 colors = switchColors(accent = true),
                 checked = state.enabled,
+                thumbContent = if (shellRunning) {
+                    { Icon(painterResource(R.drawable.ic_shell), contentDescription = null, modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize)) }
+                } else {
+                    null
+                },
                 // Felt as well as seen, since it's the switch that matters most.
                 onCheckedChange = { on ->
                     Haptics.toggle(view, on)
@@ -1134,7 +1187,8 @@ private fun TopBar(
                 modifier = Modifier
                     .litGlow(state.enabled && !state.bypass)
                     .padding(start = 8.dp)
-                    .semantics { contentDescription = "Eigentone" },
+                    // Said with the name, so the switch's own on or off is still read as its state.
+                    .semantics { contentDescription = if (shellRunning) "Eigentone, $shellWords" else "Eigentone" },
             )
         }
         // The gear turns as Settings opens, and turns back as it closes (tester feedback).
@@ -1233,8 +1287,9 @@ private fun EqTab(state: AppState) {
     val attenuation by Repo.attenuationDb.collectAsStateWithLifecycle()
     val curveFilters = remember(state, attenuation, Repo.output.value.key) { Processing.effectiveFilters(state, attenuation, Repo.output.value.key) }
     val graphOutput by Repo.output.collectAsStateWithLifecycle()
-    val earCurves = remember(curveFilters, state.current.filters, state.earCorrections, graphOutput.key, state.useSystemSurround, state.bypass) {
-        if (state.bypass) null else Processing.channelFilters(state, graphOutput.key, curveFilters)
+    val realWidth = MonoSwitch.status.collectAsStateWithLifecycle().value.realWidth
+    val earCurves = remember(curveFilters, state.current.filters, state.earCorrections, graphOutput.key, state.widthKind, state.bypass, realWidth) {
+        if (state.bypass) null else Processing.channelFilters(state, graphOutput.key, curveFilters, leanWidth = !realWidth)
     }
     // The measured points of the ear correction, sitting on each ear's own curve.
     val earMarkers = remember(earCurves, state.earCorrections, graphOutput.key) {
@@ -1517,6 +1572,9 @@ private fun changeSummary(parts: List<Pair<PresetChanges.Part, Int>>): String {
             PresetChanges.Part.STRENGTH -> stringResource(R.string.ui_changes_strength)
             PresetChanges.Part.CORRECTION -> stringResource(R.string.ui_changes_correction)
             PresetChanges.Part.WIDTH -> stringResource(R.string.ui_changes_width)
+            PresetChanges.Part.CROSSFEED -> stringResource(R.string.ui_changes_crossfeed)
+            PresetChanges.Part.STUDIO -> stringResource(R.string.ui_changes_studio)
+            PresetChanges.Part.MONO -> stringResource(R.string.ui_changes_mono)
             PresetChanges.Part.COMPRESSOR -> stringResource(R.string.ui_changes_compressor)
             PresetChanges.Part.CLARITY -> stringResource(R.string.ui_changes_clarity)
             PresetChanges.Part.REVERB -> stringResource(R.string.ui_changes_reverb)
@@ -1690,8 +1748,6 @@ fun glassStyle(colour: Color, tint: Float = TAB_BAR_BLUR_TINT) = dev.chrisbanes.
 private const val TAB_BAND_FADE_DP = 24
 /** The pill's inset from the sides, matching the strip's at the top. */
 private const val TAB_PILL_INSET_DP = 12
-/** Space between the pill and the gesture line. */
-private const val TAB_PILL_GAP_DP = 8
 private const val TAB_PILL_SHADOW_DP = 6
 private const val TAB_PILL_SHADOW_LIGHT_DP = 3
 /** How dark shadows are in the light theme, against white. */
@@ -1916,7 +1972,7 @@ private fun ColourSwatch(colour: Color, name: String, selected: Boolean, wallpap
 /** Settings that make the app easier to read, feel and keep up with. */
 @Composable
 private fun AccessibilitySection(state: AppState) {
-    SettingsSection(stringResource(R.string.ui_accessibility)) {
+    SettingsSection(stringResource(R.string.ui_accessibility), contents = stringResource(R.string.ui_fold_accessibility)) {
         SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_text_size), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
@@ -2045,11 +2101,17 @@ private fun AnalyserEffect(enabled: Boolean) {
             when (event) {
                 Lifecycle.Event.ON_START -> if (allowed) {
                     live.set(true)
+                    // The background level meter shares the analyser's effect, so it lets go first: the first to open
+                    // the effect controls it.
+                    Repo.analyserOnScreen.value = true
+                    io.github.dragjon.eigentone.engine.BackgroundLevel.release()
                     analyserUnavailable.value = !analyser.start()
+                    Repo.analyserOnScreen.value = !analyserUnavailable.value
                 }
                 Lifecycle.Event.ON_STOP -> {
                     live.set(false)
                     analyser.stop()
+                    Repo.analyserOnScreen.value = false
                     Repo.spectrum.value = null
                     Repo.level.value = null
                 }
@@ -2061,6 +2123,7 @@ private fun AnalyserEffect(enabled: Boolean) {
             live.set(false)
             lifecycle.removeObserver(observer)
             analyser.stop()
+            Repo.analyserOnScreen.value = false
             Repo.spectrum.value = null
             Repo.level.value = null
         }
@@ -2071,7 +2134,7 @@ private val analyserUnavailable = mutableStateOf(false)
 
 /** Turns the live spectrum on or off, first asking for the microphone permission Android requires to read it. */
 @Composable
-private fun rememberAnalyserSwitch(): (Boolean) -> Unit {
+internal fun rememberAnalyserSwitch(): (Boolean) -> Unit {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) Repo.update { it.copy(analyser = true) }
     }
@@ -2339,7 +2402,7 @@ private fun formatHz(hz: Double): String =
 
 private fun formatDb(db: Double): String = signedDb(db)
 
-private fun formatPercent(amount: Double): String = "${(amount * 100).roundToInt()}%"
+internal fun formatPercent(amount: Double): String = "${(amount * 100).roundToInt()}%"
 
 /** Half-dB steps, which also makes it easy to land on exactly zero. */
 private fun snapTone(value: Float): Double = kotlin.math.round(value * 2.0) / 2.0
@@ -2390,6 +2453,7 @@ private fun SoundTab(state: AppState) {
             range = -24f..12f,
             default = 0f,
             origin = 0f,
+            detail = Processing.heldPreampDb(state)?.let { stringResource(R.string.ui_preamp_held, formatDb(it)) },
             onChange = { v -> Repo.edit { it.copy(preampDb = snapDb(v)) } },
             onFinished = Repo::commit,
             resetTo = (savedPreset(state)?.preampDb ?: 0.0).toFloat(),
@@ -2400,14 +2464,35 @@ private fun SoundTab(state: AppState) {
     CompressorSection(state)
 }
 
+/**
+ * A heading over several sections of Settings, larger than theirs and in plain case, with room above, so the page
+ * reads as a few chapters rather than one long list (user decision).
+ */
+@Composable
+private fun SettingsGroup(title: String, first: Boolean = false) {
+    // A rule across the page before each but the first, with room above it, so a group plainly starts a new part,
+    // and the title larger and bolder than the sections' small capitals (user feedback: they didn't feel like headers).
+    Column(Modifier.fillMaxWidth().padding(top = if (first) 4.dp else 24.dp)) {
+        if (!first) androidx.compose.material3.HorizontalDivider(color = Palette.Line, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = Palette.Text,
+            modifier = Modifier
+                .padding(start = 4.dp, top = if (first) 0.dp else 16.dp)
+                .semantics { heading() },
+        )
+    }
+}
+
 /** What applies whichever preset is in use, at the top of Settings. */
 @Composable
 private fun EveryPresetSections(state: AppState) {
     val attenuation by Repo.attenuationDb.collectAsStateWithLifecycle()
-    ScopeNote(stringResource(R.string.ui_settings_scope))
+    // That these apply to every preset is said under each one's ⓘ. As a line of its own it floated between folded
+    // headings with nothing to show what it was about (user report).
     DynamicsSection(state, attenuation)
     LevelSection(state, attenuation)
-    StereoSection(state)
 }
 
 @Composable
@@ -2525,56 +2610,226 @@ private fun ToneSlider(title: String, tip: Tip, value: Double, saved: Double = 0
 
 @Composable
 private fun SpaceSection(state: AppState, saved: Tone?) {
+    val openEffect = LocalOpenEffect.current
     val status by Repo.status.collectAsStateWithLifecycle()
     val systemSpatialAudio = rememberSystemSpatialAudio()
+    val shell by MonoSwitch.status.collectAsStateWithLifecycle()
+    val width = state.current.tone.surround
     val spaceParts = buildList {
         val surround = state.current.tone.surround
         if (surround > 0.0) {
-            add(stringResource(if (state.useSystemSurround) R.string.help_surround_title else R.string.help_stereo_width_title) + " " + formatPercent(surround))
+            add(stringResource(if (state.phoneSurround) R.string.help_surround_title else R.string.help_stereo_width_title) + " " + formatPercent(surround))
+        }
+        if (state.current.tone.crossfeed >= io.github.dragjon.eigentone.data.Crossfeed.OFF) {
+            add(stringResource(R.string.ui_crossfeed) + " " + formatPercent(state.current.tone.crossfeed))
+        }
+        if (state.current.tone.studio.isNotEmpty() && state.current.tone.studioMix >= io.github.dragjon.eigentone.data.Studio.OFF) {
+            add(stringResource(R.string.ui_studio) + " " + formatPercent(state.current.tone.studioMix))
+        }
+        if (state.current.tone.mono >= Mono.OFF) {
+            add(stringResource(R.string.help_mono_title) + " " + if (Mono.full(state.current.tone.mono)) stringResource(R.string.ui_mono_full).lowercase() else formatPercent(state.current.tone.mono))
         }
         if (state.current.tone.reverb != ReverbRoom.OFF) add(stringResource(R.string.ui_reverb) + " " + stringResource(reverbName(state.current.tone.reverb)).lowercase())
     }
+    val kind = state.widthKind
     SettingsSection(stringResource(R.string.ui_space), summary = foldSummary(spaceParts)) {
+        // Which kind of width, right above the slider it changes, so it's plain what the slider is doing, and the two
+        // in one group.
+        RowGroup {
+        SettingBlock(stringResource(R.string.ui_width_kind), Help.widthKind, spacing = 8.dp) {
+            WordSegments(
+                labels = listOf(
+                    stringResource(R.string.ui_width_kind_gentle),
+                    stringResource(R.string.ui_width_kind_real),
+                    stringResource(R.string.ui_width_kind_surround),
+                ),
+                selected = WidthKind.entries.indexOf(kind),
+                onSelect = { i ->
+                    val chosen = state.widthChoice(WidthKind.entries[i])
+                    Repo.editTone { it.copy(width = chosen) }
+                    Repo.commit()
+                },
+            )
+        }
+        // Real, chosen while shell access isn't running: gentle stands in, and starting it is one tap away.
+        val realWaiting = kind == WidthKind.REAL && !shell.realWidth && !shell.stageReady
         SliderSetting(
-            title = if (state.useSystemSurround) stringResource(R.string.help_surround_title) else stringResource(R.string.help_stereo_width_title),
-            tip = if (state.useSystemSurround) Help.surround else Help.stereoWidth,
-            readout = if (state.current.tone.surround <= 0.0) stringResource(R.string.ui_mode_off) else formatPercent(state.current.tone.surround),
-            value = state.current.tone.surround.toFloat(),
+            title = stringResource(if (kind == WidthKind.PHONE) R.string.help_surround_title else R.string.help_stereo_width_title),
+            tip = if (kind == WidthKind.PHONE) Help.surround else Help.stereoWidth,
+            readout = if (width <= 0.0) stringResource(R.string.ui_mode_off) else formatPercent(width),
+            value = width.toFloat(),
             range = 0f..1f,
             default = 0f,
             detail = when {
-                state.useSystemSurround && status.spatialError != null -> status.spatialError
-                state.current.tone.surround > 0.0 && systemSpatialAudio ->
-                    stringResource(R.string.ui_android_s_own_spatial_audio_is)
-                state.useSystemSurround -> stringResource(R.string.ui_surround_from_settings)
-                else -> null
+                kind == WidthKind.PHONE && status.spatialError != null -> status.spatialError
+                width > 0.0 && systemSpatialAudio -> stringResource(R.string.ui_android_s_own_spatial_audio_is)
+                kind != WidthKind.REAL -> null
+                shell.realWidth -> stringResource(R.string.ui_width_real)
+                shell.widthError != null && width > 0.0 -> stringResource(R.string.ui_width_failed, shell.widthError.orEmpty())
+                realWaiting -> stringResource(R.string.ui_width_gentle)
+                else -> stringResource(R.string.ui_uses_shell)
             },
             onChange = { v -> Repo.editTone { it.copy(surround = if (v < 0.02f) 0.0 else v.toDouble()) } },
             onFinished = Repo::commit,
             resetTo = (saved?.surround ?: 0.0).toFloat(),
+            // Every setting that needs shell access links to it, as Mono does (user decision).
+            onOpen = if (kind == WidthKind.REAL) { { openEffect("Shell") } } else null,
+            openLabel = stringResource(R.string.ui_open_shell_access),
         )
-        RowDivider()
-        ReverbRow(state, status, saved)
-    }
-}
-
-/** Stereo settings, which belong to the phone rather than to a preset. Balance is per device, on the device tab. */
-@Composable
-private fun StereoSection(state: AppState) {
-    val parts = buildList {
-        if (state.useSystemSurround) add(stringResource(R.string.ui_virtual_surround_short))
-    }
-    SettingsSection(stringResource(R.string.ui_stereo), summary = foldSummary(parts)) {
-        SwitchSetting(stringResource(R.string.ui_use_the_phone_s_virtual_surround), Help.systemSurround, state.useSystemSurround) { on ->
-            Repo.update { it.copy(useSystemSurround = on) }
+        }
+        // Grouped by what they do, rather than loose rows between groups (user feedback): mixing left and right,
+        // then the room around the sound.
+        RowGroup {
+            CrossfeedRow(state, saved)
+            MonoRow(state, saved)
+        }
+        RowGroup {
+            StudioRows(state, saved)
+            ReverbRow(state, status, saved)
+        }
+        // The two that keep sound in step with the picture, together.
+        RowGroup {
+        SwitchSetting(
+            title = stringResource(R.string.ui_video_in_sync),
+            tip = Help.videoInSync,
+            checked = state.videoInSync,
+            detail = stringResource(if (state.videoInSync) R.string.ui_video_in_sync_on else R.string.ui_video_in_sync_off),
+            onOpen = { openEffect("Shell") },
+            openLabel = stringResource(R.string.ui_open_shell_access),
+        ) { on -> Repo.update { it.copy(videoInSync = on) } }
+        SwitchSetting(
+            title = stringResource(R.string.ui_games_in_sync),
+            tip = Help.gamesInSync,
+            checked = state.gamesInSync,
+            detail = stringResource(if (state.gamesInSync) R.string.ui_games_in_sync_on else R.string.ui_games_in_sync_off),
+            onOpen = { openEffect("Shell") },
+            openLabel = stringResource(R.string.ui_open_shell_access),
+        ) { on -> Repo.update { it.copy(gamesInSync = on) } }
         }
     }
 }
+
+/** Crossfeed for headphones, through shell access, which mixes the channels as Android's effects can't. */
+@Composable
+private fun CrossfeedRow(state: AppState, saved: Tone?) {
+    val shell by MonoSwitch.status.collectAsStateWithLifecycle()
+    val output by Repo.output.collectAsStateWithLifecycle()
+    val openEffect = LocalOpenEffect.current
+    val chosen = state.current.tone.crossfeed
+    val on = chosen >= io.github.dragjon.eigentone.data.Crossfeed.OFF
+    val ready = shell.stageReady
+    val detail = when {
+        !on -> stringResource(R.string.ui_crossfeed_off_detail)
+        !ready -> stringResource(R.string.ui_crossfeed_needs_shell)
+        shell.crossfeedWanted <= 0.0 -> stringResource(if (Mono.full(state.current.tone.mono)) R.string.ui_crossfeed_mono else R.string.ui_mono_paused)
+        shell.crossfeeding > 0.0 && output.key == "speaker" -> stringResource(R.string.ui_crossfeed_speaker)
+        shell.crossfeeding > 0.0 -> stringResource(R.string.ui_crossfeed_on)
+        shell.crossfeedError != null -> stringResource(R.string.ui_crossfeed_failed, shell.crossfeedError.orEmpty())
+        else -> stringResource(R.string.ui_uses_shell)
+    }
+    SliderSetting(
+        title = stringResource(R.string.ui_crossfeed),
+        tip = Help.crossfeed,
+        readout = if (!on) stringResource(R.string.ui_mode_off) else formatPercent(chosen),
+        value = chosen.toFloat(),
+        range = 0f..1f,
+        default = 0f,
+        detail = detail,
+        onChange = { v -> Repo.editTone { it.copy(crossfeed = if (v < 0.02f) 0.0 else v.toDouble()) } },
+        onFinished = Repo::commit,
+        resetTo = (saved?.crossfeed ?: 0.0).toFloat(),
+        onOpen = { openEffect("Shell") },
+        openLabel = stringResource(R.string.ui_open_shell_access),
+    )
+}
+
+/**
+ * Mono and blending. Full mono switches Android's Mono audio, and anything between blends media as the shell. Both
+ * need shell access, so this says how far that is from ready, with one row for the next step.
+ */
+@Composable
+private fun MonoRow(state: AppState, saved: Tone?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mono by MonoSwitch.status.collectAsStateWithLifecycle()
+    val openEffect = LocalOpenEffect.current
+    val shell by io.github.dragjon.eigentone.adb.ShellHelper.status.collectAsStateWithLifecycle()
+    // Shell access is set up in Settings or the Shizuku app, so coming back here is when something may have changed.
+    LifecycleResumeEffect(Unit) {
+        MonoSwitch.refresh()
+        onPauseOrDispose { }
+    }
+    val chosen = state.current.tone.mono
+    val access = mono.access
+    val on = chosen >= Mono.OFF
+    val full = Mono.full(chosen)
+    val detail = when {
+        mono.leftOn -> stringResource(R.string.ui_mono_left_on)
+        !on -> stringResource(R.string.ui_mono_off_detail)
+        access == MonoSwitch.Access.NONE -> stringResource(R.string.ui_mono_needs_access)
+        // The stage runs in Eigentone once it holds the permission, so a stopped helper only matters before that.
+        access == MonoSwitch.Access.HELPER_STOPPED && !mono.stageReady -> when {
+            shell.state == io.github.dragjon.eigentone.adb.ShellHelper.State.STARTING -> stringResource(R.string.ui_shell_starting)
+            else -> stringResource(R.string.ui_mono_helper_stopped)
+        }
+        access == MonoSwitch.Access.SHIZUKU_NOT_RUNNING -> stringResource(R.string.ui_mono_not_running)
+        access == MonoSwitch.Access.SHIZUKU_NOT_ALLOWED -> stringResource(R.string.ui_mono_not_allowed)
+        access == MonoSwitch.Access.SHIZUKU_DENIED -> stringResource(R.string.ui_mono_denied)
+        mono.wanted <= 0.0 -> stringResource(R.string.ui_mono_paused)
+        full && mono.isOn && !mono.owned -> stringResource(R.string.ui_mono_already_on)
+        mono.blending > 0.0 -> stringResource(R.string.ui_mono_blending)
+        else -> stringResource(R.string.ui_mono_blend_failed, mono.blendError ?: "")
+    }
+    SliderSetting(
+        title = stringResource(R.string.help_mono_title),
+        tip = Help.mono,
+        readout = when {
+            !on -> stringResource(R.string.ui_mode_off)
+            full -> stringResource(R.string.ui_mono_full)
+            else -> formatPercent(chosen)
+        },
+        value = chosen.toFloat(),
+        range = 0f..1f,
+        default = 0f,
+        detail = detail,
+        // Snapped at both ends, so off and full mono are easy to land on.
+        onChange = { v -> Repo.editTone { it.copy(mono = if (v < 0.02f) 0.0 else if (v > 0.98f) 1.0 else v.toDouble()) } },
+        onFinished = {
+            Repo.commit()
+            if (access == MonoSwitch.Access.SHIZUKU_NOT_ALLOWED && state.current.tone.mono > 0.0) MonoSwitch.requestShizukuAccess()
+        },
+        resetTo = (saved?.mono ?: 0.0).toFloat(),
+        onOpen = { openEffect("Shell") },
+        openLabel = stringResource(R.string.ui_open_shell_access),
+    )
+    fun open(intent: Intent?) {
+        if (intent != null) runCatching { context.startActivity(intent) }
+    }
+    when {
+        mono.leftOn -> ActionRow(stringResource(R.string.ui_mono_open_accessibility), Help.mono) {
+            open(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        !on -> Unit
+        access == MonoSwitch.Access.NONE -> ActionRow(stringResource(R.string.ui_shell_set_up), Help.shellAccess) {
+            beginShellPairing(context)
+        }
+        access == MonoSwitch.Access.HELPER_STOPPED -> ActionRow(stringResource(R.string.ui_shell_start), Help.shellAccess, opens = false, actionIcon = androidx.compose.ui.graphics.vector.rememberVectorPainter(androidx.compose.material.icons.Icons.Filled.PlayArrow)) {
+            scope.launch { if (!io.github.dragjon.eigentone.adb.ShellHelper.start()) openWirelessDebugging(context) }
+        }
+        access == MonoSwitch.Access.SHIZUKU_NOT_ALLOWED -> ActionRow(stringResource(R.string.ui_mono_allow), Help.mono, opens = false) {
+            MonoSwitch.requestShizukuAccess()
+        }
+        access == MonoSwitch.Access.SHIZUKU_NOT_RUNNING || access == MonoSwitch.Access.SHIZUKU_DENIED ->
+            ActionRow(stringResource(R.string.ui_mono_open_shizuku), Help.mono) { open(MonoSwitch.shizukuLaunchIntent(context)) }
+    }
+}
+
 
 /** Left and right, kept for each device, as headphones that play louder on one side need it and nothing else does. */
 @Composable
 private fun BalanceRow(state: AppState, output: io.github.dragjon.eigentone.data.OutputInfo) {
     val balance = state.balanceFor(output.key)
+    val shell by MonoSwitch.status.collectAsStateWithLifecycle()
     SliderSetting(
         title = stringResource(R.string.ui_balance),
         tip = Help.balance,
@@ -2588,7 +2843,13 @@ private fun BalanceRow(state: AppState, output: io.github.dragjon.eigentone.data
         default = 0f,
         origin = 0f,
         // Each output keeps its own, as headphones that play louder on one side need it and nothing else does.
-        detail = stringResource(R.string.ui_balance_for_output, output.label),
+        detail = when {
+            shell.balanceLeftOn -> stringResource(R.string.ui_balance_left_on)
+            shell.trueBalance -> stringResource(R.string.ui_balance_true, output.label)
+            !shell.balanceOwned && kotlin.math.abs(shell.balanceNow) > io.github.dragjon.eigentone.data.TrueBalance.SAME ->
+                stringResource(R.string.ui_balance_android_set, output.label)
+            else -> stringResource(R.string.ui_balance_for_output, output.label)
+        },
         onChange = { v ->
             Repo.update { it.withLegacyBalanceMovedTo(output).let { s -> s.copy(balances = s.balances + (output.key to v.toDouble())) } }
         },
@@ -2601,6 +2862,7 @@ private fun BalanceRow(state: AppState, output: io.github.dragjon.eigentone.data
 private fun ReverbRow(state: AppState, status: EngineStatus, saved: Tone?) {
     val context = LocalContext.current
     val chosen = state.current.tone.reverb
+    val openEffect = LocalOpenEffect.current
     SettingBlock(header = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.ui_reverb), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
@@ -2625,22 +2887,28 @@ private fun ReverbRow(state: AppState, status: EngineStatus, saved: Tone?) {
             }
         }
         fun names(packages: List<String>) = packages.joinToString { appLabel(context, it) }
-        Text(
+        val shell by MonoSwitch.status.collectAsStateWithLifecycle()
+        val shellReady = shell.stageReady
+        // It reaches every app through shell access, so it links there as every such setting does (user decision).
+        DetailWithOpen(
             when {
+                status.reverbEveryApp -> stringResource(R.string.ui_reverb_every_app)
                 !state.enabled -> stringResource(R.string.ui_reverb_detail_off)
+                chosen != ReverbRoom.OFF && shell.reverbError != null ->
+                    stringResource(R.string.ui_reverb_every_app_failed, shell.reverbError.orEmpty())
+                chosen == ReverbRoom.OFF && shellReady -> stringResource(R.string.ui_reverb_detail_shell)
                 status.reverbApps.isNotEmpty() -> stringResource(R.string.ui_reverb_reaching, names(status.reverbApps))
                 chosen != ReverbRoom.OFF -> stringResource(R.string.ui_reverb_waiting)
                 status.announcedApps.isNotEmpty() -> stringResource(R.string.ui_reverb_can_reach, names(status.announcedApps))
                 else -> stringResource(R.string.ui_reverb_detail_off)
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.TextDim,
+            onOpen = { openEffect("Shell") },
+            openLabel = stringResource(R.string.ui_open_shell_access),
             modifier = Modifier.padding(top = 8.dp),
         )
     }
     // Inset like every other slider, rather than twice over inside the chips' column.
     if (chosen != ReverbRoom.OFF) {
-        RowDivider()
         SliderSetting(
             title = stringResource(R.string.ui_reverb_amount),
             tip = Help.reverbAmount,
@@ -2758,21 +3026,13 @@ private fun EarCorrectionRows(state: AppState) {
 private fun DynamicsSection(state: AppState, attenuation: Double) {
     val scheduledNight by Repo.scheduledNight.collectAsStateWithLifecycle()
     val volumeParts = buildList {
-        if (state.loudness) add(stringResource(R.string.ui_adapt_to_volume))
         if (state.nightMode > 0.001) add(stringResource(R.string.ui_night_mode) + " " + formatPercent(state.nightMode))
         if (state.leveller > 0.001) add(stringResource(R.string.ui_volume_leveller) + " " + formatPercent(state.leveller))
         if (state.nightSchedule.enabled) add(stringResource(R.string.ui_night_mode_schedule))
     }
-    SettingsSection(stringResource(R.string.ui_dynamics), summary = foldSummary(volumeParts)) {
-        SwitchSetting(
-            stringResource(R.string.ui_adapt_to_volume),
-            Help.loudness,
-            state.loudness,
-            detail = if (state.loudness) stringResource(R.string.ui_loudness_tuned_per_output) else null,
-        ) { on ->
-            Repo.update { it.copy(loudness = on) }
-        }
-        RowDivider()
+    // Adapt to volume lives only on the device tab, beside the usual volume and strength it needs. A second switch
+    // here changed the same setting (user decision).
+    SettingsSection(stringResource(R.string.ui_dynamics), summary = foldSummary(volumeParts), tip = Help.everyPreset) {
         SliderSetting(
             title = stringResource(R.string.ui_night_mode),
             tip = Help.nightMode,
@@ -3072,7 +3332,7 @@ private fun LevelSection(state: AppState, attenuation: Double) {
             else stringResource(R.string.ui_limiter) + " " + stringResource(R.string.ui_mode_off).lowercase(),
         )
     }
-    SettingsSection(stringResource(R.string.ui_level), summary = foldSummary(levelParts)) {
+    SettingsSection(stringResource(R.string.ui_level), summary = foldSummary(levelParts), tip = Help.everyPreset) {
         SwitchSetting(
             stringResource(R.string.ui_automatic_headroom),
             Help.headroom,
@@ -3151,6 +3411,9 @@ private fun HeadphonesTab(state: AppState) {
         }
     }
 
+    // Straight into the ears, so how loud it is matters most here (user request), and it leads the tab (user decision).
+    if (kind.isWorn) SafeVolumeSection(state)
+
     // Headphone corrections are measured on heads, so finding one only makes sense for something worn.
     // Anything else still shows the strength of a correction its preset already has.
     // A speaker or a car can be measured where you listen. The phone's own speaker can't, since its
@@ -3186,8 +3449,7 @@ private fun HeadphonesTab(state: AppState) {
 
     OutputSection(state, output.key, output.label)
 
-    // Straight into the ears, so how loud it is matters most here (user request).
-    if (kind.isWorn) SafeVolumeSection(state)
+    BluetoothCodecSection(state, output.key)
 
     SettingsSection(stringResource(R.string.ui_your_ears)) {
         // Balance is about the ears too, and belongs to the device, so it's here on every output (user decision).
@@ -3271,8 +3533,8 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
     val assignKey = if (supportsModes) Profiles.modeKey(outputKey, state.listeningMode) else outputKey
     val assigned = Profiles.presetIdFor(state, outputKey)?.let(Repo::findPreset)
     val correction = BuiltIns.correctionFor(outputKey)
-    val canAssign = Repo.findPreset(state.current.id) != null
     val alreadyAssigned = assigned?.id == state.current.id
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val snackScope = LocalSnackScope.current
     val snackbar = LocalSnackbar.current
 
@@ -3289,11 +3551,21 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
         // Rows like the rest of the tab: what's assigned, its name beneath and Clear beside it, then each way to change
         // it as a row of its own. Buttons stacked under the name, with Clear floating between lines, read as untidy
         // (tester feedback).
+        // Tapping it lists every preset to choose from, rather than having to switch to one elsewhere first and come
+        // back to assign it (tester feedback).
+        val choosePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                .clickable(
+                    interactionSource = choosePress,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.ui_choose_assigned_label),
+                ) { choosing = true }
+                .insetPress(choosePress)
+                .padding(start = (16 - ROW_PRESS_INSET_DP).dp, end = (8 - ROW_PRESS_INSET_DP).dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -3328,6 +3600,26 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
                 val clearKey = if (assignKey in state.outputProfiles) assignKey else outputKey
                 TextButton(onClick = { assign(clearKey, null) }) { Text(stringResource(R.string.ui_clear)) }
             }
+            Icon(
+                Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                tint = Palette.TextDim,
+                modifier = Modifier.padding(horizontal = 4.dp).size(24.dp),
+            )
+        }
+        if (choosing) {
+            AssignPresetDialog(
+                state = state,
+                outputLabel = outputLabel,
+                assignedId = assigned?.id,
+                onDismiss = { choosing = false },
+            ) { preset ->
+                choosing = false
+                assign(assignKey, preset.id)
+                // These are connected, so they switch to it now too, rather than showing one preset while playing
+                // another (user decision).
+                Repo.loadPreset(preset)
+            }
         }
         if (assigned == null && correction != null) {
             RowDivider()
@@ -3340,15 +3632,6 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
                 assign(outputKey, correction.id)
                 Repo.loadPreset(correction)
             }
-        }
-        if (!alreadyAssigned) {
-            RowDivider()
-            AssignRow(
-                title = state.current.name,
-                detail = stringResource(R.string.ui_assign_detail),
-                action = stringResource(R.string.ui_assign_short),
-                enabled = canAssign,
-            ) { assign(assignKey, state.current.id) }
         }
         if (supportsModes) {
             RowDivider()
@@ -3378,6 +3661,74 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
  * A way to change the assigned preset, as a row like the tab's others: what it is, a word on it beneath, and a button
  * that says what tapping does. Lit text alone didn't look like something to tap (tester feedback).
  */
+/** Every preset, the user's own first with starred ones at the top, then the built-in ones, to assign to an output. */
+@Composable
+private fun AssignPresetDialog(
+    state: AppState,
+    outputLabel: String,
+    assignedId: String?,
+    onDismiss: () -> Unit,
+    onPick: (Preset) -> Unit,
+) {
+    val own = remember(state.presets, state.favorites) { PresetOrganiser.starredFirst(state.presets, state.favorites) }
+    val builtIn = BuiltIns.all
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ui_choose_assigned_title, outputLabel)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                fun heading(text: Int) = item(key = "h$text") {
+                    Text(
+                        stringResource(text).uppercase(),
+                        style = PanelLegendSmall,
+                        color = Palette.TextDim,
+                        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                }
+                if (own.isNotEmpty()) {
+                    heading(R.string.ui_your_presets)
+                    items(own, key = { "o" + it.id }) { AssignChoice(it, inUse = it.id == state.current.id, assigned = it.id == assignedId) { onPick(it) } }
+                }
+                heading(R.string.ui_built_in_presets)
+                items(builtIn, key = { "b" + it.id }) { AssignChoice(it, inUse = it.id == state.current.id, assigned = it.id == assignedId) { onPick(it) } }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) } },
+    )
+}
+
+/** One preset in [AssignPresetDialog]: the one assigned is lit with a tick, and the one in use says so. */
+@Composable
+private fun AssignChoice(preset: Preset, inUse: Boolean, assigned: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        modifier = Modifier.fillMaxWidth().menuPress(),
+        contentPadding = MenuItemPadding,
+        text = {
+            Column {
+                Text(
+                    preset.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (assigned) Palette.Lit else Palette.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val note = listOfNotNull(
+                    stringResource(R.string.ui_assign_choice_assigned).takeIf { assigned },
+                    stringResource(R.string.ui_assign_choice_in_use).takeIf { inUse },
+                )
+                if (note.isNotEmpty()) Text(note.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+            }
+        },
+        trailingIcon = if (assigned) {
+            { Icon(Icons.Filled.Check, contentDescription = null, tint = Palette.Lit, modifier = Modifier.size(18.dp)) }
+        } else {
+            null
+        },
+        onClick = onClick,
+    )
+}
+
 @Composable
 private fun AssignRow(
     title: String,
@@ -3895,7 +4246,8 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
     Row(Modifier.padding(horizontal = 4.dp)) {
         Text(
             stringResource(R.string.ui_tab_system),
-            style = MaterialTheme.typography.titleLarge,
+            // A size above the groups' headings, so the page's own title stays above them.
+            style = MaterialTheme.typography.headlineSmall,
             color = Palette.Text,
             // Fills the row, so the version sits at the right end (tester feedback).
             modifier = Modifier.alignByBaseline().weight(1f),
@@ -3910,19 +4262,20 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
             )
         }
     }
-    // Which controls the whole app shows, first and on its own: beside Appearance it read as a theming option
-    // (tester feedback).
-    SettingsSection(stringResource(R.string.ui_controls_section)) {
-        SwitchSetting(
-            stringResource(R.string.ui_advanced_controls),
-            Help.advanced,
-            state.advancedControls,
-            detail = stringResource(if (state.advancedControls) R.string.ui_advanced_on else R.string.ui_advanced_off),
-        ) { on -> Repo.update { it.copy(advancedControls = on) } }
-    }
+    // Under a few group headings, most used first: sound, then each app's, then how the app looks and works, then
+    // setup, then help (user decision). Thirteen sections side by side read as one long list.
+    SettingsGroup(stringResource(R.string.ui_group_sound), first = true)
     EveryPresetSections(state)
+    // The whole path the sound takes, with each stage leading to its setting.
+    AudioChainSection(state)
 
-    SettingsSection(stringResource(R.string.ui_appearance)) {
+    SettingsGroup(stringResource(R.string.ui_group_apps))
+
+    AppVolumesSection(state)
+
+
+    SettingsGroup(stringResource(R.string.ui_group_look))
+    SettingsSection(stringResource(R.string.ui_appearance), contents = stringResource(R.string.ui_fold_appearance)) {
         SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ui_theme), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
@@ -3960,7 +4313,23 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
 
     AccessibilitySection(state)
 
-    SettingsSection(stringResource(R.string.ui_engine), trailing = { InfoButton(Help.power) }) {
+    // Which controls the whole app shows, set once and seldom changed, so it sits with the other setup, kept
+    // apart from Appearance, where it read as a theming option (tester feedback). One switch, so it stays open rather
+    // than folding (user decision).
+    SettingsSection(stringResource(R.string.ui_controls_section)) {
+        SwitchSetting(
+            stringResource(R.string.ui_advanced_controls),
+            Help.advanced,
+            state.advancedControls,
+            detail = stringResource(if (state.advancedControls) R.string.ui_advanced_on else R.string.ui_advanced_off),
+        ) { on -> Repo.update { it.copy(advancedControls = on) } }
+    }
+
+
+    SettingsGroup(stringResource(R.string.ui_group_setup))
+    ShellAccessSection()
+
+    SettingsSection(stringResource(R.string.ui_engine), tip = Help.power, contents = stringResource(R.string.ui_fold_engine)) {
         if (Disclosure.engine(state)) {
         SettingBlock(header = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4012,7 +4381,8 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
 
     var showGuide by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    SettingsSection(stringResource(R.string.ui_help_and_reset)) {
+    SettingsGroup(stringResource(R.string.ui_group_help))
+    SettingsSection(stringResource(R.string.ui_help_and_reset), contents = stringResource(R.string.ui_fold_help)) {
         ActionRow(stringResource(R.string.tour_take), Help.tour) { Tour.start() }
         RowDivider()
         ActionRow(stringResource(R.string.welcome_show_again), Help.welcome) {
@@ -4042,27 +4412,7 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
 
     DiagnosticsSection(status, output, onConsole = LocalOpenConsole.current)
 
-    SettingsSection(stringResource(R.string.ui_open_source)) {
-        val version = remember {
-            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
-        }
-        Text(
-            stringResource(R.string.ui_open_source_body, version),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Palette.TextDim,
-            modifier = Modifier.padding(16.dp),
-        )
-        RowDivider()
-        ActionRow(stringResource(R.string.ui_view_source), Help.openSource, detail = SOURCE_URL.removePrefix("https://")) {
-            context.openSafely(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL)))
-        }
-        RowDivider()
-        ActionRow(stringResource(R.string.ui_report_problem), Help.reportProblem, detail = stringResource(R.string.ui_report_problem_detail)) {
-            context.openSafely(Intent(Intent.ACTION_VIEW, Uri.parse("$SOURCE_URL/issues")))
-        }
-    }
-
-    if (Disclosure.status(state)) SettingsSection(stringResource(R.string.ui_status)) {
+    if (Disclosure.status(state)) SettingsSection(stringResource(R.string.ui_status), contents = stringResource(R.string.ui_fold_status)) {
         Fact(stringResource(R.string.help_status_running_title), Help.statusRunning, if (status.running) stringResource(R.string.ui_yes) else stringResource(R.string.ui_no))
         RowDivider()
         Fact(stringResource(R.string.help_status_mode_title), Help.statusMode, status.mode)
@@ -4099,6 +4449,27 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
             )
         }
     }
+
+    SettingsSection(stringResource(R.string.ui_open_source), contents = stringResource(R.string.ui_fold_open_source)) {
+        val version = remember {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+        }
+        Text(
+            stringResource(R.string.ui_open_source_body, version),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.TextDim,
+            modifier = Modifier.padding(16.dp),
+        )
+        RowDivider()
+        ActionRow(stringResource(R.string.ui_view_source), Help.openSource, detail = SOURCE_URL.removePrefix("https://")) {
+            context.openSafely(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL)))
+        }
+        RowDivider()
+        ActionRow(stringResource(R.string.ui_report_problem), Help.reportProblem, detail = stringResource(R.string.ui_report_problem_detail)) {
+            context.openSafely(Intent(Intent.ACTION_VIEW, Uri.parse("$SOURCE_URL/issues")))
+        }
+    }
+
 }
 
 @Composable

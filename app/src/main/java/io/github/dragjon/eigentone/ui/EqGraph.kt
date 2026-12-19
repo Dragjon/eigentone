@@ -155,8 +155,9 @@ fun EqGraph(
                         val fy = yOf(if (f.type.hasGain) f.gainDb else 0.0, h)
                         f to hypot(fx - down.position.x, fy - down.position.y)
                     }
-                    // The active knob is drawn on top, so a touch on it, halo and all, takes it, even over another
-                    // knob's centre beneath (user decision).
+                    // A touch on the active knob's own dot takes it, even over another knob beneath. Its halo lets a
+                    // touch through to a knob nearer the touch, so a knob just under the halo can still be picked
+                    // (user decision, replacing the halo taking every touch).
                     val onActive = distances.firstOrNull { (f, d) -> f.id == currentSelected && d <= ACTIVE_GRAB_DP.dp.toPx() }
                     val hit = (onActive ?: distances.filter { it.second <= touchRadius }.minByOrNull { it.second })
                         ?.first
@@ -404,5 +405,5 @@ private class AnimatedHeight(val height: () -> androidx.compose.ui.unit.Dp) : an
     ): Int = height().roundToPx()
 }
 
-/** How far from the active knob's centre a touch still takes it: its halo. */
-private const val ACTIVE_GRAB_DP = 18
+/** How far from the active knob's centre a touch takes it over any other: its dot, 9 dp, and a little more. */
+private const val ACTIVE_GRAB_DP = 11

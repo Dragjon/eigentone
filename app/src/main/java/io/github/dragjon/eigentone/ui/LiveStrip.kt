@@ -2,6 +2,7 @@
 
 package io.github.dragjon.eigentone.ui
 
+import io.github.dragjon.eigentone.data.widthKind
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.PlayArrow
@@ -37,11 +38,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.composed
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -113,7 +110,22 @@ private fun outputIcon(output: OutputInfo): Int = when {
 fun LiveStrip(state: AppState, showCurve: Boolean) {
     val output by Repo.output.collectAsStateWithLifecycle()
     val scheduledNight by Repo.scheduledNight.collectAsStateWithLifecycle()
-    val effects = remember(state, output.key, scheduledNight) { Processing.effectStates(state, output.key, scheduledNight) }
+    val shell by io.github.dragjon.eigentone.engine.MonoSwitch.status.collectAsStateWithLifecycle()
+    val running = Processing.ShellRunning(
+        mono = shell.blending > 0.0 || (io.github.dragjon.eigentone.data.Mono.full(shell.wanted) && shell.isOn),
+        width = shell.widening > 0.0,
+        crossfeed = shell.crossfeeding > 0.0,
+        studio = shell.studioMix > 0.0,
+    )
+    // Only what's on: with this many effects, a row of off icons said little (user decision). The drawer lists them
+    // in full and leads to the rest.
+    val effects = remember(state, output.key, scheduledNight, running) {
+        Processing.stripEffects(state, output.key, scheduledNight, running).filter { it.on }
+    }
+    val offEffects = remember(state, output.key, scheduledNight, running) {
+        Processing.stripEffects(state, output.key, scheduledNight, running).filterNot { it.on }
+    }
+    val shellWaiting = rememberShellWaiting(state, output.key)
     val working = state.enabled && !state.bypass
     val attenuationNow by Repo.attenuationDb.collectAsStateWithLifecycle()
     val clipping = remember(state, attenuationNow, output.key, scheduledNight) {
@@ -273,7 +285,9 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
             val bar = this
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (clipping) EffectPill(stringResource(R.string.ui_clip_risk), Palette.StripDanger)
-                effects.forEach { effect ->
+                if (shellWaiting.isNotEmpty()) EffectPill(stringResource(R.string.ui_strip_shell_stopped), Palette.StripDanger)
+                // The first few in the order the sound meets them, and how many more there are.
+                effects.take(STRIP_MAX_ICONS).forEach { effect ->
                     EffectTag(
                         effect,
                         iconModifier = with(shared) {
@@ -281,12 +295,21 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
                         },
                     )
                 }
+                val more = effects.size - STRIP_MAX_ICONS
+                if (more > 0) {
+                    Text(
+                        "+$more",
+                        style = Readout.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
+                        color = Palette.StripOn,
+                        modifier = Modifier.semantics { contentDescription = appPlural(R.plurals.ui_strip_more, more, more) },
+                    )
+                }
+                if (effects.isEmpty() && state.enabled) EffectPill(stringResource(R.string.ui_strip_no_effects), Palette.StripDim)
             }
         }
-        // The dot and the curve share one place in the row, with the gap between them inside the curve's own room, so
-        // the gap shrinks away with the curve rather than vanishing in a second step once it has gone (user decision).
+        // No playing dot: the strip names the app that's playing and the curve moves with it, so a pulsing dot said
+        // nothing more (user decision). The gap before the curve is in the curve's own room, so it goes with it.
         Row(verticalAlignment = Alignment.CenterVertically) {
-        PlayingDot()
         // The small curve shows on every tab but the Equaliser, which has the full graph. It slides in from the strip's
         // end as the page changes, and back out the same way, making its room gradually so the name eases shorter or
         // longer rather than jumping (user decision).
@@ -337,7 +360,7 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
             SharedTransitionLayout {
                 val copy = this
                 androidx.compose.animation.AnimatedVisibility(visible = true) {
-                    StripDetails(effects, output, clipping, state, scheduledNight, copy) { }
+                    StripDetails(effects, offEffects, output, clipping, state, scheduledNight, copy) { }
                 }
             }
         }
@@ -347,7 +370,7 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
         enter = expandVertically(tween(STRIP_MS, easing = LinearOutSlowInEasing), expandFrom = Alignment.Top) + fadeIn(tween(STRIP_MS)),
         exit = shrinkVertically(tween(STRIP_MS, easing = LinearOutSlowInEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(STRIP_MS)),
     ) {
-        StripDetails(effects, output, clipping, state, scheduledNight, shared) { name ->
+        StripDetails(effects, offEffects, output, clipping, state, scheduledNight, shared) { name ->
             StripDrawer.open = false
             openEffect(name)
         }
@@ -456,6 +479,8 @@ private fun Modifier.grownBy(scale: () -> Float): Modifier = layout { measurable
 @Composable
 private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
     effects: List<EffectState>,
+    /** Everything that's off, named on one row that leads to the audio chain, where each can be reached. */
+    offEffects: List<EffectState>,
     output: OutputInfo,
     clipping: Boolean,
     state: AppState,
@@ -503,6 +528,19 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
+        val shellWaiting = rememberShellWaiting(state, output.key)
+        if (shellWaiting.isNotEmpty()) {
+            Text(
+                stringResource(R.string.ui_strip_shell_waiting, shellWaiting.joinToString(", ")),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.StripDanger,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(DrawerRowShape)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_strip_open_setting)) { onOpen("Shell") }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
         effects.forEachIndexed { index, effect ->
             val colour = if (effect.on) Palette.DrawerOn else Palette.DrawerDim
             // Each row drops in just after the one above, and lifts out the same way when the drawer closes.
@@ -530,9 +568,10 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                     }.size(18.dp),
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+                // Room before On or Off, as much as after the icon, so a long description doesn't run up to it (user report).
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(stringResource(effectLabel(effect.name)), style = MaterialTheme.typography.bodyMedium, color = Palette.DrawerText)
-                    val detail = effectDetail(effect, state, output, scheduledNight, status.reverbApps.map { appLabel(context, it) })
+                    val detail = effectDetail(effect, state, output, scheduledNight, if (status.reverbEveryApp) listOf(stringResource(R.string.ui_reverb_every_app_short)) else status.reverbApps.map { appLabel(context, it) })
                     if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.DrawerDim)
                 }
                 Icon(if (effect.on) Icons.Filled.Check else Icons.Filled.Close, contentDescription = null, tint = colour, modifier = Modifier.size(14.dp))
@@ -546,11 +585,41 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                 )
             }
         }
+        if (offEffects.isNotEmpty()) {
+            val names = offEffects.map { stringResource(effectLabel(it.name)) }.joinToString(", ")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .animateEnterExit(
+                        enter = fadeIn(tween(STRIP_MS, delayMillis = (effects.size + 1) * ROW_STAGGER_MS)),
+                        exit = fadeOut(tween(STRIP_MS / 2)),
+                    )
+                    .clip(DrawerRowShape)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_strip_open_chain)) { onOpen("Chain") }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(30.dp))
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(stringResource(if (effects.isEmpty()) R.string.ui_strip_all_off else R.string.ui_strip_rest_off), style = MaterialTheme.typography.bodyMedium, color = Palette.DrawerText)
+                    Text(names, style = MaterialTheme.typography.bodySmall, color = Palette.DrawerDim)
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Palette.DrawerDim,
+                    modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                )
+            }
+        }
         // Naming the app that's playing needs access Android lists under notifications, so the drawer offers it
         // where the name would show, until it's granted.
         var mediaAllowed by remember { mutableStateOf(io.github.dragjon.eigentone.engine.MediaWatcher.isAllowed(context)) }
+        var restricted by remember { mutableStateOf(io.github.dragjon.eigentone.engine.MediaWatcher.restricted(context)) }
         androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
             mediaAllowed = io.github.dragjon.eigentone.engine.MediaWatcher.isAllowed(context)
+            restricted = io.github.dragjon.eigentone.engine.MediaWatcher.restricted(context)
             onPauseOrDispose { }
         }
         if (!mediaAllowed) {
@@ -564,10 +633,9 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                     )
                     .clip(DrawerRowShape)
                     .clickable(role = Role.Button) {
-                        context.startActivity(
-                            android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
+                        // The strip has room for one line, so it starts at App info, which step 1 needs first.
+                        val watcher = io.github.dragjon.eigentone.engine.MediaWatcher
+                        context.startActivity(if (restricted) watcher.appInfoIntent(context) else watcher.accessIntent())
                     }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -576,7 +644,11 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.ui_strip_show_playing), style = MaterialTheme.typography.bodyMedium, color = Palette.DrawerText)
-                    Text(stringResource(R.string.ui_android_lists_this_under_notification_ac), style = MaterialTheme.typography.bodySmall, color = Palette.DrawerDim)
+                    Text(
+                        stringResource(if (restricted) R.string.ui_strip_media_restricted else R.string.ui_android_lists_this_under_notification_ac),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.DrawerDim,
+                    )
                 }
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -591,6 +663,30 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.StripDetails(
 }
 
 private const val ROW_STAGGER_MS = 25
+
+/** Icons the shut strip has room for beside a long device name, before the rest are counted (user decision). */
+private const val STRIP_MAX_ICONS = 4
+
+/**
+ * What's set that only shell access can do, by name, while shell access isn't running, as after the phone restarts.
+ * Shell access isn't an effect, so it isn't listed with them: the strip only warns while something waits on it (user
+ * decision).
+ */
+@Composable
+private fun rememberShellWaiting(state: AppState, outputKey: String): List<String> {
+    val shell by io.github.dragjon.eigentone.engine.MonoSwitch.status.collectAsStateWithLifecycle()
+    val helper = shell.access == io.github.dragjon.eigentone.engine.MonoSwitch.Access.READY
+    if (helper) return emptyList()
+    // The stage's features, app volumes and the codec keep running in Eigentone itself off Wi-Fi.
+    val stage = shell.stageReady
+    return listOfNotNull(
+        R.string.ui_chain_mono.takeIf { shell.wanted > 0.0 && !stage },
+        R.string.ui_fx_width.takeIf { shell.widthWanted > 0.0 && !stage },
+        R.string.ui_crossfeed.takeIf { shell.crossfeedWanted > 0.0 && !stage },
+        R.string.ui_studio.takeIf { shell.studioWanted > 0.0 && !stage },
+        R.string.ui_strip_shell_codec.takeIf { state.codecChoices.containsKey(outputKey) && !shell.codecReady },
+    ).map { stringResource(it) }
+}
 /** What an effect is doing right now, in a few words. */
 @Composable
 private fun effectDetail(effect: EffectState, state: AppState, output: OutputInfo, scheduledNight: Boolean, reverbApps: List<String>): String? {
@@ -602,6 +698,10 @@ private fun effectDetail(effect: EffectState, state: AppState, output: OutputInf
             stringResource(if (scheduledNight && state.nightMode < state.nightSchedule.amount) R.string.ui_strip_scheduled else R.string.ui_strip_at, pct(amount))
         }
         "Level" -> stringResource(R.string.ui_strip_at, pct(state.leveller))
+        "Mono" -> if (io.github.dragjon.eigentone.data.Mono.full(tone.mono)) stringResource(R.string.ui_mono_full) else stringResource(R.string.ui_strip_at, pct(tone.mono))
+        "Crossfeed" -> stringResource(R.string.ui_strip_at, pct(tone.crossfeed))
+        "Studio" -> stringResource(R.string.ui_strip_at, pct(tone.studioMix))
+        "Quiet" -> stringResource(R.string.ui_strip_at, pct(state.loudnessStrengthFor(output.key)))
         "Comp" -> if (effect.on) {
             io.github.dragjon.eigentone.data.Dynamics.styles.firstOrNull { it.compressor == tone.compressor }?.name
                 ?: stringResource(R.string.ui_strip_comp_custom)
@@ -629,7 +729,7 @@ private fun effectDetail(effect: EffectState, state: AppState, output: OutputInf
     }
 }
 
-private fun reverbRoomName(room: io.github.dragjon.eigentone.data.ReverbRoom): Int = when (room) {
+internal fun reverbRoomName(room: io.github.dragjon.eigentone.data.ReverbRoom): Int = when (room) {
     io.github.dragjon.eigentone.data.ReverbRoom.OFF -> R.string.ui_mode_off
     io.github.dragjon.eigentone.data.ReverbRoom.SMALL_ROOM -> R.string.ui_reverb_small_room
     io.github.dragjon.eigentone.data.ReverbRoom.MEDIUM_ROOM -> R.string.ui_reverb_medium_room
@@ -640,6 +740,10 @@ private fun reverbRoomName(room: io.github.dragjon.eigentone.data.ReverbRoom): I
 }
 
 private fun effectLabel(name: String): Int = when (name) {
+    "Mono" -> R.string.ui_chain_mono
+    "Crossfeed" -> R.string.ui_crossfeed
+    "Studio" -> R.string.ui_studio
+    "Quiet" -> R.string.ui_quiet_listening
     "Night" -> R.string.ui_fx_night
     "Level" -> R.string.ui_fx_level
     "Width" -> R.string.ui_fx_width
@@ -673,6 +777,10 @@ private fun EffectTag(effect: EffectState, iconModifier: Modifier = Modifier) {
 }
 
 private fun effectIcon(name: String): Int = when (name) {
+    "Mono" -> R.drawable.ic_fx_mono
+    "Crossfeed" -> R.drawable.ic_fx_crossfeed
+    "Studio" -> R.drawable.ic_fx_studio
+    "Quiet" -> R.drawable.ic_fx_quiet
     "Night" -> R.drawable.ic_fx_night
     "Level" -> R.drawable.ic_fx_level
     "Width" -> R.drawable.ic_fx_width
@@ -693,34 +801,15 @@ private fun EffectPill(name: String, colour: androidx.compose.ui.graphics.Color 
     )
 }
 
-/** Pulses while Android reports music playing. Absent otherwise, so it can't be read as a marker. */
-@Composable
-private fun PlayingDot() {
-    val playing = rememberMusicActive()
-    if (playing) {
-        val modifier = Modifier
-            .size(8.dp)
-            .semantics { contentDescription = appText(R.string.ui_music_is_playing) }
-        // Read only while drawing, so the pulse repaints this dot and nothing else. Read while composing, it rebuilt
-        // the strip around it every frame for as long as music played, which older phones felt as a laggy strip.
-        val pulse = rememberInfiniteTransition(label = "playing").animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(PULSE_MS, easing = LinearEasing), RepeatMode.Reverse),
-            label = "pulse",
-        )
-        Canvas(modifier) { drawCircle(Palette.StripOn.copy(alpha = pulse.value)) }
-    }
-}
-
 /** The curve in use, for each ear when they differ, over the live spectrum if the analyser is on. */
 @Composable
 private fun MiniCurve(state: AppState, outputKey: String, working: Boolean) {
     val attenuation by Repo.attenuationDb.collectAsStateWithLifecycle()
     val spectrum = Repo.spectrum.collectAsStateWithLifecycle()
     val filters = remember(state, attenuation, outputKey) { Processing.effectiveFilters(state, attenuation, outputKey) }
-    val channels = remember(filters, state.current.filters, state.earCorrections, outputKey, state.useSystemSurround) {
-        Processing.channelFilters(state, outputKey, filters)
+    val realWidth = io.github.dragjon.eigentone.engine.MonoSwitch.status.collectAsStateWithLifecycle().value.realWidth
+    val channels = remember(filters, state.current.filters, state.earCorrections, outputKey, state.widthKind, realWidth) {
+        Processing.channelFilters(state, outputKey, filters, leanWidth = !realWidth)
     }
     fun sample(list: List<io.github.dragjon.eigentone.dsp.Filter>) =
         DoubleArray(MINI_POINTS + 1) { i -> Eq.curveDb(list, Eq.logFreq(i.toDouble() / MINI_POINTS)) }
@@ -787,4 +876,3 @@ private fun DrawScope.drawMiniLine(points: DoubleArray, colour: androidx.compose
     )
 }
 
-private const val PULSE_MS = 900

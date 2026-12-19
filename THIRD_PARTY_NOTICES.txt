@@ -237,3 +237,83 @@ https://creativecommons.org/licenses/by/4.0/
 
 Changes: filtered to the figures whose unit the manufacturer stated, and reduced to
 brand, model, type and sensitivity in dB SPL per volt.
+
+
+SADIE II Database (built-in Studio impulse responses, "Speakers in a room" and "Speakers, no room")
+https://www.york.ac.uk/sadie-project/database.html
+https://doi.org/10.5281/zenodo.12092466
+
+Copyright 2018, University of York (AudioLab, Department of Electronic Engineering).
+Cal Armstrong, Lewis Thresh, Damian Murphy, Gavin Kearney. "A Perceptual Evaluation of
+Individual and Non-Individual HRTFs: A Case Study of the SADIE II Database", Applied Sciences
+8(11), 2029, 2018. https://doi.org/10.3390/app8112029
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+except in compliance with the License. You may obtain a copy of the License at
+https://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under the
+License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+either express or implied. See the License for the specific language governing permissions
+and limitations under the License.
+
+Changes: from the D1 (KU100) BRIRs at 48 kHz, the two loudspeakers at 45 degrees left and
+right at ear height were taken and saved as one 4-channel WAV each. "Speakers in a room" is
+cut to 0.3 s with a 10 ms fade. "Speakers, no room" is cut to the first 4 ms, before the
+first reflection, with a 1 ms fade. Eigentone scales both to match loudness when loaded.
+
+
+Studio "Real places" (impulse responses from everyday places)
+Traer, J. & McDermott, J. H. (2016). "Statistics of natural reverberation enable perceptual
+separation of sound and space." PNAS 113(48). https://mcdermottlab.mit.edu/Reverb/IR_Survey.html
+McDermott Lab, Massachusetts Institute of Technology. Licensed under Creative Commons
+Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
+
+Changes: 31 of the survey's recordings were chosen, trimmed of silence, faded at the end,
+scaled and saved as 16-bit WAVs. Eigentone resamples them and matches their loudness when loaded.
+
+
+Studio "Gothic chapel" (St Nicholas Chapel, Aachen Cathedral)
+Zerwas, M. & Kayku, S., FH Aachen. "Room acoustic measurement and decay analysis data of the
+St. Nicholas Chapel, Aachen Cathedral." https://doi.org/10.5281/zenodo.20428705
+Licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: three first-order B-format recordings (one per source position, receiver 1) were
+decoded to two virtual cardioid microphones 50 degrees either side, cut to 4 s with a 20 ms
+fade, scaled and saved as 16-bit stereo WAVs.
+
+
+Studio "Church" (Saints Marcellino and Pietro, Cremona)
+Giampiccolo, R., Parrinelli, S. & Antonacci, F., Politecnico di Milano. "ChurchIR: A Dataset of
+Multichannel Church Impulse Responses for Spatial Audio Applications."
+https://doi.org/10.5281/zenodo.14901751
+Licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: the omnidirectional recordings from the left (SL) and right (SR) stage sources at the
+centre microphone row, positions 2, 5 and 9, were paired as left and right channels, cut to 4 s
+with a 20 ms fade, scaled and saved as 16-bit stereo WAVs.
+
+
+spake2-java (SPAKE2 pairing for wireless debugging, in app/src/main/java/io/github/muntashirakon/crypto)
+https://github.com/MuntashirAkon/spake2-java
+
+Copyright (C) 2021 Muntashir Al-Islam
+
+Licensed under the GNU Lesser General Public License, version 3. The full text is in
+app/src/main/java/io/github/muntashirakon/crypto/LICENSE-spake2-java.txt and at
+https://www.gnu.org/licenses/lgpl-3.0.html. Included as source, unchanged apart from its use here.
+
+
+Shizuku API and provider (dev.rikka.shizuku:api and :provider, 13.1.5)
+https://github.com/RikkaApps/Shizuku-API
+
+Copyright (c) RikkaW
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+except in compliance with the License. You may obtain a copy of the License at
+https://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under the
+License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+either express or implied. See the License for the specific language governing permissions
+and limitations under the License.

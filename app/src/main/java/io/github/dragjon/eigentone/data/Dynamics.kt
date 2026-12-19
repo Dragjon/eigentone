@@ -59,6 +59,13 @@ data class Compressor(
 ) {
     val bands: List<CompressorBand> get() = listOf(low, mid, high)
 
+    /** With every threshold moved by [db], to follow the music after the preamp. */
+    fun shifted(db: Double): Compressor = if (db == 0.0) this else copy(
+        low = low.copy(thresholdDb = low.thresholdDb + db),
+        mid = mid.copy(thresholdDb = mid.thresholdDb + db),
+        high = high.copy(thresholdDb = high.thresholdDb + db),
+    )
+
     fun withBand(index: Int, band: CompressorBand) = when (index) {
         0 -> copy(low = band)
         1 -> copy(mid = band)
@@ -93,6 +100,12 @@ data class Tamers(
     val bassAmount: Double = 0.0,
     /** Ranges that dynamic filters turn down when loud, in the order they get a band. */
     val dynamic: List<DynamicRange> = emptyList(),
+    /**
+     * How far the effect turns the music up or down before the compressor sees it, from the preamp and headroom. The
+     * tamers' thresholds move by it, so they watch the music's own level: at a full-scale threshold, a preset turned
+     * down 6 dB left the boom tamer with little loud enough to act on (user report).
+     */
+    val inputDb: Double = 0.0,
 )
 
 /** A range a dynamic filter watches, with how it reacts. [id] is the filter's, for showing whether it got a band. */
@@ -164,18 +177,28 @@ object Dynamics {
 
     /** Low thresholds, because a single narrow range holds much less level than the whole of the music. */
     fun harshBand(amount: Double) = CompressorBand(
-        thresholdDb = -22.0 - 14.0 * amount,
-        ratio = 1.5 + 3.5 * amount,
+        thresholdDb = -22.0 - HARSH_DEPTH_DB * amount,
+        ratio = 1.5 + HARSH_RATIO * amount,
         attackMs = 3.0,
         releaseMs = 80.0,
     )
 
     fun boomBand(amount: Double) = CompressorBand(
-        thresholdDb = -14.0 - 12.0 * amount,
-        ratio = 1.5 + 2.5 * amount,
+        thresholdDb = -14.0 - BOOM_DEPTH_DB * amount,
+        ratio = 1.5 + BOOM_RATIO * amount,
         attackMs = 15.0,
         releaseMs = 150.0,
     )
+
+    /**
+     * How much further than the compressor a tamer goes, at full, where both share a band. Taking the stronger of
+     * the two instead left the boom tamer doing nothing below about half beside the Punchy compressor (user report),
+     * so a tamer now always tightens the compressor's own band by its amount.
+     */
+    private const val BOOM_DEPTH_DB = 12.0
+    private const val BOOM_RATIO = 2.5
+    private const val HARSH_DEPTH_DB = 14.0
+    private const val HARSH_RATIO = 3.5
 
     /**
      * Combines the compressor and the tamers into the bands the effect has. Where both apply, the band
@@ -208,24 +231,35 @@ object Dynamics {
             val bottom = if (i == 0) LOWEST_HZ else cutoffs[i - 1]
             val own = bandAt(compressor, kotlin.math.sqrt(bottom * top))
             val ownActive = compressor.enabled && own.enabled
+            val inBoom = top <= BOOM_TOP_HZ && (boom > ACTIVE || character != null)
+            val inHarsh = !inBoom && harsh > ACTIVE && bottom >= HARSH_LOW_HZ && top <= HARSH_HIGH_HZ
             val fixedTamer = when {
-                top <= BOOM_TOP_HZ && (boom > ACTIVE || character != null) -> lowBand(boom, character)
-                harsh > ACTIVE && bottom >= HARSH_LOW_HZ && top <= HARSH_HIGH_HZ -> harshBand(harsh)
+                inBoom -> lowBand(boom, character, tamers.inputDb)
+                inHarsh -> harshBand(harsh).let { it.copy(thresholdDb = it.thresholdDb + tamers.inputDb) }
                 else -> null
             }
             // A dynamic filter shapes every band inside its range. Where it overlaps something else, the stronger wins.
+            // A dynamic filter's threshold is measured against the music before the preamp, as the compressor's is.
             val tamer = placed.filter { covers(it, bottom, top) }
-                .map { it.band }
+                .map { it.band.copy(thresholdDb = it.band.thresholdDb + tamers.inputDb) }
                 .fold(fixedTamer) { acc, b -> if (acc == null) b else stronger(acc, b) }
             val band = when {
                 tamer == null -> own
                 !ownActive -> tamer
-                else -> own.copy(
-                    thresholdDb = minOf(own.thresholdDb, tamer.thresholdDb),
-                    ratio = maxOf(own.ratio, tamer.ratio),
-                    attackMs = minOf(own.attackMs, tamer.attackMs),
-                    releaseMs = minOf(own.releaseMs, tamer.releaseMs),
-                )
+                else -> {
+                    // A tamer goes further than the compressor by its amount, so every amount is heard.
+                    val (depth, more) = when {
+                        inBoom && boom > ACTIVE -> BOOM_DEPTH_DB * boom to BOOM_RATIO * boom
+                        inHarsh -> HARSH_DEPTH_DB * harsh to HARSH_RATIO * harsh
+                        else -> 0.0 to 0.0
+                    }
+                    own.copy(
+                        thresholdDb = minOf(own.thresholdDb - depth, tamer.thresholdDb),
+                        ratio = maxOf(own.ratio + more, tamer.ratio),
+                        attackMs = minOf(own.attackMs, tamer.attackMs),
+                        releaseMs = minOf(own.releaseMs, tamer.releaseMs),
+                    )
+                }
             }
             val active = ownActive || tamer != null
             PlannedBand(top, if (active) band else UNTOUCHED, active)
@@ -315,8 +349,10 @@ object Dynamics {
     }
 
     /** The deep bass band: the boom tamer, the bass character, or both, where the tamer's control wins. */
-    private fun lowBand(boom: Double, character: CompressorBand?): CompressorBand {
-        val tamer = if (boom > ACTIVE) boomBand(boom) else null
+    private fun lowBand(boom: Double, characterAtFull: CompressorBand?, inputDb: Double): CompressorBand {
+        val tamer = if (boom > ACTIVE) boomBand(boom).let { it.copy(thresholdDb = it.thresholdDb + inputDb) } else null
+        // Sustain's makeup otherwise lifted a preset turned down by its preamp, as night mode's did.
+        val character = characterAtFull?.let { it.copy(thresholdDb = it.thresholdDb + inputDb) }
         return when {
             tamer == null -> character!!
             character == null -> tamer
@@ -407,18 +443,33 @@ object Dynamics {
     /**
      * What the phone's single compressor should do. Night mode wins, because it protects against
      * sudden loud moments, then the manual compressor, then the leveller.
+     *
+     * Night mode and the leveller are set to leave music at a typical level as it was, lifting what's quieter and
+     * lowering what's louder. [inputDb] is how far the preamp and headroom move the music before the compressor sees
+     * it, and their thresholds move with it: at full-scale thresholds, a preset turned down 6 dB came out about 4.5 dB
+     * louder at full night mode (user report), as most of the music sat below the point where it's left alone. The
+     * manual compressor's thresholds move too, so they're measured against the music before the preamp, and
+     * automatic headroom changing as the EQ is edited no longer changes how hard it works (user decision).
      */
-    fun resolve(night: Double, leveller: Double, compressor: Compressor): Compressor = when {
-        night > ACTIVE -> amountBased(night, threshold = -30.0, ratio = 3.0, makeup = 9.0, attack = 8.0, release = 120.0)
-        compressor.enabled -> compressor.clamped()
-        leveller > ACTIVE -> amountBased(leveller, threshold = -24.0, ratio = 2.0, makeup = 6.0, attack = 50.0, release = 1000.0)
+    fun resolve(night: Double, leveller: Double, compressor: Compressor, inputDb: Double = 0.0): Compressor = when {
+        night > ACTIVE -> amountBased(night, threshold = -30.0, ratio = 3.0, makeup = 9.0, attack = 8.0, release = 120.0, inputDb)
+        compressor.enabled -> compressor.clamped().shifted(inputDb)
+        leveller > ACTIVE -> amountBased(leveller, threshold = -24.0, ratio = 2.0, makeup = 6.0, attack = 50.0, release = 1000.0, inputDb)
         else -> Compressor()
     }
 
     /** Night mode reacts quickly to tame sudden moments. The leveller is slow, so it evens out whole passages. */
-    private fun amountBased(amount: Double, threshold: Double, ratio: Double, makeup: Double, attack: Double, release: Double): Compressor {
+    private fun amountBased(
+        amount: Double,
+        threshold: Double,
+        ratio: Double,
+        makeup: Double,
+        attack: Double,
+        release: Double,
+        inputDb: Double,
+    ): Compressor {
         val band = CompressorBand(
-            thresholdDb = threshold * amount,
+            thresholdDb = threshold * amount + inputDb,
             ratio = 1.0 + ratio * amount,
             attackMs = attack,
             releaseMs = release,

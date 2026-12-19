@@ -236,10 +236,59 @@ class NewFeaturesTest {
         val plan = Dynamics.plan(loudCompressor, Tamers(harsh = 1.0))
         val tamed = plan.single { it.cutoffHz == Dynamics.HARSH_HIGH_HZ }
         val tamer = Dynamics.harshBand(1.0)
-        assertEquals(minOf(punchyBand.thresholdDb, tamer.thresholdDb), tamed.band.thresholdDb, 0.0)
-        assertEquals(maxOf(punchyBand.ratio, tamer.ratio), tamed.band.ratio, 0.0)
+        assertEquals(minOf(punchyBand.thresholdDb - 14.0, tamer.thresholdDb), tamed.band.thresholdDb, 0.0)
+        assertEquals(maxOf(punchyBand.ratio + 3.5, tamer.ratio), tamed.band.ratio, 0.0)
         assertEquals(punchyBand.makeupDb, tamed.band.makeupDb, 0.0)
         assertTrue(plan.all { it.active })
+    }
+
+    /** Beside the compressor, a little taming still tightens the band, where taking the stronger left it unchanged. */
+    @Test
+    fun aGentleTamerStillTightensTheCompressorsBand() {
+        for (amount in listOf(0.2, 0.5)) {
+            val boomed = Dynamics.plan(loudCompressor, Tamers(boom = amount)).first { it.cutoffHz == Dynamics.BOOM_TOP_HZ }
+            assertTrue("$amount: ${boomed.band}", boomed.band.thresholdDb < punchyBand.thresholdDb)
+            assertTrue("$amount: ${boomed.band}", boomed.band.ratio > punchyBand.ratio)
+        }
+    }
+
+    /** The effect turns the music down by the preamp before the tamer sees it, so its threshold follows. */
+    @Test
+    fun aTamersThresholdFollowsThePreamp() {
+        val plain = Dynamics.plan(Compressor(), Tamers(boom = 0.5)).first { it.active }
+        val quieter = Dynamics.plan(Compressor(), Tamers(boom = 0.5, inputDb = -6.0)).first { it.active }
+        assertEquals(plain.band.thresholdDb - 6.0, quieter.band.thresholdDb, 1e-9)
+    }
+
+    /** A preset turned down by its preamp keeps typical music at the same level under night mode and the leveller. */
+    @Test
+    fun nightModeKeepsTypicalMusicLevelWhateverThePreamp() {
+        fun bands(preamp: Double) = listOf(Dynamics.resolve(1.0, 0.0, Compressor(), preamp).mid, Dynamics.resolve(0.0, 1.0, Compressor(), preamp).mid)
+        val plain = bands(0.0)
+        // Night mode leaves typical music as it was.
+        assertEquals(-18.0, plain[0].outputDb(-18.0), 0.01)
+        for (preamp in listOf(-6.2, -12.0)) {
+            bands(preamp).zip(plain).forEach { (moved, own) ->
+                for (level in listOf(-40.0, -18.0, -6.0)) {
+                    assertEquals("preamp $preamp at $level", own.outputDb(level) - level, moved.outputDb(level + preamp) - (level + preamp), 0.01)
+                }
+            }
+        }
+    }
+
+    /** The compressor, bass character and dynamic filters all measure against the music before the preamp. */
+    @Test
+    fun everyThresholdFollowsThePreamp() {
+        val manual = Dynamics.resolve(0.0, 0.0, loudCompressor, -6.0)
+        assertEquals(punchyBand.thresholdDb - 6.0, manual.low.thresholdDb, 1e-9)
+        assertEquals(punchyBand.makeupDb, manual.low.makeupDb, 0.0)
+        val character = Tamers(bass = BassCharacter.SUSTAIN, bassAmount = 6.0)
+        val plainBass = Dynamics.plan(Compressor(), character).first { it.active }
+        val quietBass = Dynamics.plan(Compressor(), character.copy(inputDb = -6.0)).first { it.active }
+        assertEquals(plainBass.band.thresholdDb - 6.0, quietBass.band.thresholdDb, 1e-9)
+        val range = DynamicRange(1, 2000.0, 3000.0, CompressorBand(thresholdDb = -20.0, ratio = 3.0))
+        val filtered = Dynamics.plan(Compressor(), Tamers(dynamic = listOf(range), inputDb = -6.0)).first { it.active }
+        assertEquals(-26.0, filtered.band.thresholdDb, 1e-9)
     }
 
     /** Splitting an audible band would change how hard it compresses, so the compressor's bands stay whole. */

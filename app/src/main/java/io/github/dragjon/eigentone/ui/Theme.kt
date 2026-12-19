@@ -305,6 +305,12 @@ private val TypeBase = Typography(
  */
 private fun TextStyle.balanced() = copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
 
+/**
+ * Body text fills its lines, while still avoiding a word left alone on the last line where it can. Balancing it too
+ * made every line of a paragraph shorter, so text wrapped with room to spare (user feedback).
+ */
+private fun TextStyle.filled() = copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph)
+
 private val Type = TypeBase.copy(
     displaySmall = TypeBase.displaySmall.balanced(),
     headlineMedium = TypeBase.headlineMedium.balanced(),
@@ -312,9 +318,9 @@ private val Type = TypeBase.copy(
     titleLarge = TypeBase.titleLarge.balanced(),
     titleMedium = TypeBase.titleMedium.balanced(),
     titleSmall = TypeBase.titleSmall.balanced(),
-    bodyLarge = TypeBase.bodyLarge.balanced(),
-    bodyMedium = TypeBase.bodyMedium.balanced(),
-    bodySmall = TypeBase.bodySmall.balanced(),
+    bodyLarge = TypeBase.bodyLarge.filled(),
+    bodyMedium = TypeBase.bodyMedium.filled(),
+    bodySmall = TypeBase.bodySmall.filled(),
     labelLarge = TypeBase.labelLarge.balanced(),
     labelMedium = TypeBase.labelMedium.balanced(),
     labelSmall = TypeBase.labelSmall.balanced(),

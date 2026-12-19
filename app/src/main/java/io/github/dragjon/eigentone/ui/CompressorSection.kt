@@ -64,7 +64,7 @@ fun CompressorSection(state: AppState) {
         if (tone.harshTamer > 0.0) add(stringResource(R.string.ui_harshness_tamer) + " " + "${round(tone.harshTamer * 100).toInt()}%")
         if (tone.boomTamer > 0.0) add(stringResource(R.string.ui_boom_tamer) + " " + "${round(tone.boomTamer * 100).toInt()}%")
     }
-    SettingsSection(stringResource(R.string.ui_dynamic_eq), trailing = { InfoButton(Help.dynamicEq) }, summary = foldSummary(tamerParts)) {
+    SettingsSection(stringResource(R.string.ui_dynamic_eq), tip = Help.dynamicEq, summary = foldSummary(tamerParts)) {
         val tone = state.current.tone
         val off = stringResource(R.string.ui_off)
         fun amount(value: Double) = if (value <= 0.0) off else "${round(value * 100).toInt()}%"
@@ -202,7 +202,9 @@ fun CompressorSection(state: AppState) {
         RowDivider()
         DisclosureRow(stringResource(R.string.ui_timing_and_crossovers), details) { details = !details }
         if (details) {
-            if (enabled) {
+            // How it reacts, then where the bands split, each outlined as a group so they don't read as one run of
+            // sliders (user feedback). Groups need no dividers beside them.
+            if (enabled) RowGroup {
                 LogSlider(
                     title = stringResource(R.string.ui_attack),
                     tip = Help.compressorAttack,
@@ -234,27 +236,28 @@ fun CompressorSection(state: AppState) {
                     onFinished = Repo::commit,
                 )
             }
-            RowDivider()
-            LogSlider(
-                title = stringResource(R.string.ui_bass_to_mids),
-                tip = Help.compressorCrossover,
-                readout = GraphicEq.formatFrequency(compressor.lowCrossoverHz),
-                value = compressor.lowCrossoverHz,
-                range = Dynamics.LOW_CROSSOVER_HZ,
-                default = Compressor().lowCrossoverHz,
-                onChange = { v -> change { it.copy(lowCrossoverHz = round(v)) } },
-                onFinished = Repo::commit,
-            )
-            LogSlider(
-                title = stringResource(R.string.ui_mids_to_treble),
-                tip = Help.compressorCrossover,
-                readout = GraphicEq.formatFrequency(compressor.highCrossoverHz),
-                value = compressor.highCrossoverHz,
-                range = Dynamics.HIGH_CROSSOVER_HZ,
-                default = Compressor().highCrossoverHz,
-                onChange = { v -> change { it.copy(highCrossoverHz = round(v / 10) * 10) } },
-                onFinished = Repo::commit,
-            )
+            RowGroup {
+                LogSlider(
+                    title = stringResource(R.string.ui_bass_to_mids),
+                    tip = Help.compressorCrossover,
+                    readout = GraphicEq.formatFrequency(compressor.lowCrossoverHz),
+                    value = compressor.lowCrossoverHz,
+                    range = Dynamics.LOW_CROSSOVER_HZ,
+                    default = Compressor().lowCrossoverHz,
+                    onChange = { v -> change { it.copy(lowCrossoverHz = round(v)) } },
+                    onFinished = Repo::commit,
+                )
+                LogSlider(
+                    title = stringResource(R.string.ui_mids_to_treble),
+                    tip = Help.compressorCrossover,
+                    readout = GraphicEq.formatFrequency(compressor.highCrossoverHz),
+                    value = compressor.highCrossoverHz,
+                    range = Dynamics.HIGH_CROSSOVER_HZ,
+                    default = Compressor().highCrossoverHz,
+                    onChange = { v -> change { it.copy(highCrossoverHz = round(v / 10) * 10) } },
+                    onFinished = Repo::commit,
+                )
+            }
         }
     }
 }

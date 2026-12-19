@@ -143,7 +143,8 @@ private fun headline(subject: String, against: String, summary: CurveDifference.
 @Composable
 private fun DifferenceRow(part: CurveDifference.Part) {
     val more = part.db > 0
-    val colour = if (more) Palette.Lit else Palette.Text
+    // The curves' own colour, so "more" reads as the first curve's, not as a control's.
+    val colour = if (more) Palette.Accent else Palette.Text
     Row(
         Modifier
             .fillMaxWidth()
@@ -252,7 +253,8 @@ private fun PresetPicker(label: String, chosen: Preset, presets: List<Preset>, s
 /** A short sample of a curve's line, so the pickers say which line is which. */
 @Composable
 private fun LineKey(solid: Boolean) {
-    val colour: Color = if (solid) Palette.Lit else Palette.Text
+    // Matches the solid curve in the graph, which is drawn in the secondary accent.
+    val colour: Color = if (solid) Palette.Accent else Palette.Text
     Canvas(Modifier.width(22.dp).size(width = 22.dp, height = 10.dp)) {
         val y = size.height / 2
         drawLine(

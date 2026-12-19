@@ -47,6 +47,9 @@ class AudioService : Service() {
         val suspended: Boolean,
         val comparing: Boolean,
         val outputKey: String,
+        val systemBalance: Boolean,
+        val realWidth: Boolean,
+        val reverbSession: Int,
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,10 +58,18 @@ class AudioService : Service() {
 
     private val engine = EffectEngine { Repo.status.value = it }
     private lateinit var audioManager: AudioManager
-    private val mediaWatcher by lazy { MediaWatcher(this, Repo::onPlayingAppChanged) { Repo.nowPlaying.value = it } }
+    private val mediaWatcher by lazy {
+        MediaWatcher(this, Repo::onPlayingAppChanged, { Repo.nowPlaying.value = it }, shellPlayers = MonoSwitch::playingApps)
+    }
     private var lastNotified: List<Any?>? = null
     private var settleJob: Job? = null
     @Volatile private var outputDeviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) MonoSwitch.requestVolume()
+        }
+    }
 
     private val sessionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -88,15 +99,18 @@ class AudioService : Service() {
     }
 
     /**
-     * Sends every setting again now and once more after the change has settled, since some phones reset parts of the
-     * effect as sound moves to another output or back from a call, and do it a moment after saying so (issue #5).
+     * Sends every setting again now, and makes the effect afresh once the change has settled, since some phones reset
+     * the effect as sound moves to another output or back from a call, a moment after saying so, and some in a way
+     * resending can't undo (issue #5).
      */
     private fun resyncSoon(reason: String) {
         resyncJob?.cancel()
         resyncJob = scope.launch {
+            OutputFormat.log(this@AudioService, reason)
             engine.resync(reason)
             delay(RESYNC_SETTLE_MS)
-            engine.resync("$reason, settled")
+            OutputFormat.log(this@AudioService, "$reason, settled")
+            engine.recreate("$reason, settled")
         }
     }
     private var resyncJob: Job? = null
@@ -119,6 +133,9 @@ class AudioService : Service() {
             // Players are other apps, so this has to accept external broadcasts.
             RECEIVER_EXPORTED,
         )
+        // Android's own, sent by the system alone. It also comes for a finer step within a step, which the step itself
+        // doesn't show, so the volume is read again through shell access.
+        registerReceiver(volumeReceiver, IntentFilter(VOLUME_CHANGED_ACTION), RECEIVER_NOT_EXPORTED)
         audioManager.registerAudioDeviceCallback(deviceCallback, null)
         onOutputChanged()
         scope.launch {
@@ -133,6 +150,15 @@ class AudioService : Service() {
                 .collect { if (Repo.state.value.enabled) updateNotification(Repo.state.value) }
         }
         engine.refreshRequested = { scope.launch { engine.refresh() } }
+        // Safe volume's line, kept going while the analyser is off screen. Only when the analyser or Safe volume's own
+        // level switch is on, as that's the person's choice to have the output measured. With only the level switch
+        // on, it's all that runs, on screen too, so Safe volume's graph works without the spectrum (user request).
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            BackgroundLevel.run(audioManager) {
+                (Repo.state.value.analyser || Repo.state.value.measureLevel) &&
+                    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
         scope.launch {
             while (true) {
                 delay(WATCHDOG_INTERVAL_MS)
@@ -180,15 +206,26 @@ class AudioService : Service() {
                 delay(MEDIA_ACCESS_POLL_MS)
             }
         }
+        // Shell access names apps without a media session. When it becomes ready, as just after a restart or an
+        // update, an app already playing is looked up then, since its player won't change to prompt it.
+        scope.launch {
+            MonoSwitch.status.map { it.access == MonoSwitch.Access.READY }.distinctUntilChanged().collect { ready ->
+                if (ready) mediaWatcher.refreshPlayers()
+            }
+        }
         scope.launch {
             combine(
                 Repo.state, Repo.attenuationDb, Repo.scheduledNight, Repo.hearingCheckRunning,
-                combine(Repo.comparing, Repo.output) { comparing, output -> comparing to output.key },
-            ) { state, attenuation, night, suspended, (comparing, outputKey) ->
-                Inputs(state, attenuation, night, suspended, comparing, outputKey)
+                combine(
+                    Repo.comparing,
+                    Repo.output,
+                    MonoSwitch.status.map { Triple(it.trueBalance, it.realWidth, it.reverbSession) }.distinctUntilChanged(),
+                ) { comparing, output, shell -> Triple(comparing, output.key, shell) },
+            ) { state, attenuation, night, suspended, (comparing, outputKey, shell) ->
+                Inputs(state, attenuation, night, suspended, comparing, outputKey, shell.first, shell.second, shell.third)
             }
                 .conflate()
-                .collect { (state, attenuation, night, suspended, comparing, outputKey) ->
+                .collect { (state, attenuation, night, suspended, comparing, outputKey, systemBalance, realWidth, reverbSession) ->
                     if (!state.enabled) {
                         stopSelf()
                         return@collect
@@ -198,6 +235,9 @@ class AudioService : Service() {
                     engine.suspended = suspended
                     engine.comparing = comparing
                     engine.outputKey = outputKey
+                    engine.systemBalance = systemBalance
+                    engine.realWidth = realWidth
+                    engine.captureSession = reverbSession
                     engine.apply(state)
                     keepSettling()
                     updateNotification(state)
@@ -217,11 +257,26 @@ class AudioService : Service() {
         }
     }
 
-    /** How far the music volume is below full. Some Bluetooth setups report 0 dB at every step. */
+    /**
+     * How far the music volume is below full. Some Bluetooth setups report 0 dB at every step, as their headphones set
+     * their own volume. With shell access, the finer step some phones keep within each step counts too.
+     */
     private fun currentAttenuationDb(): Double {
         val stream = AudioManager.STREAM_MUSIC
         val index = audioManager.getStreamVolume(stream)
         val max = audioManager.getStreamMaxVolume(stream)
+        if (index != lastVolumeIndex || outputDeviceType != lastVolumeDevice) {
+            lastVolumeIndex = index
+            lastVolumeDevice = outputDeviceType
+            MonoSwitch.requestVolume()
+        }
+        // Only a reading of this step: an older one, from before a press, would put the volume where it no longer is.
+        MonoSwitch.volume.value?.takeIf { it.index == index && it.max == max && it.fine != null }?.let { reading ->
+            return io.github.dragjon.eigentone.data.ShellVolume.attenuationDb(reading.position, max, FALLBACK_RANGE_DB) { step ->
+                runCatching { audioManager.getStreamVolumeDb(stream, step, outputDeviceType).toDouble() }.getOrNull()
+                    ?.takeIf { it.isFinite() && it < 0.0 }
+            }.coerceAtMost(MAX_ATTENUATION_DB)
+        }
         if (index >= max) return 0.0
         val reported = runCatching {
             audioManager.getStreamVolumeDb(stream, index, outputDeviceType).toDouble()
@@ -229,6 +284,9 @@ class AudioService : Service() {
         val fallback = FALLBACK_RANGE_DB * (1.0 - index.toDouble() / max)
         return if (reported.isFinite() && reported < 0.0) (-reported).coerceAtMost(MAX_ATTENUATION_DB) else fallback
     }
+
+    private var lastVolumeIndex = -1
+    private var lastVolumeDevice = -1
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -243,6 +301,7 @@ class AudioService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(sessionReceiver)
+        unregisterReceiver(volumeReceiver)
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
         mediaWatcher.release()
         EigentoneWidget.refresh(this)
@@ -374,6 +433,8 @@ class AudioService : Service() {
         private const val SCHEDULE_POLL_MS = 30_000L
         private const val MEDIA_ACCESS_POLL_MS = 15_000L
         const val FALLBACK_RANGE_DB = 45.0
+        private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+        private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
         private const val MAX_ATTENUATION_DB = 60.0
         private const val ACTION_NEXT_PRESET = "io.github.dragjon.eigentone.NEXT_PRESET"
         private const val ACTION_TURN_OFF = "io.github.dragjon.eigentone.TURN_OFF"

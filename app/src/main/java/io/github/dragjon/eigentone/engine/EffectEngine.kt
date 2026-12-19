@@ -1,5 +1,6 @@
 package io.github.dragjon.eigentone.engine
 
+import io.github.dragjon.eigentone.data.withoutPhoneSurround
 import android.media.AudioFormat
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.EnvironmentalReverb
@@ -31,6 +32,8 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
 
     private class Chain(val dp: DynamicsProcessing, val session: Int, val label: String, bandCount: Int) {
         var virtualizer: Virtualizer? = null
+        /** Surround was just added behind Eigentone's effect, which then has to be put in front of it. */
+        var surroundAdded = false
         var lastSurround = Double.NaN
         var lastLimiterThreshold = Double.NaN
         var lastLimiterSettings: io.github.dragjon.eigentone.data.LimiterSettings? = null
@@ -94,6 +97,18 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
     /** Set by the service before [apply]. Which output is in use, since ear correction belongs to one. */
     var outputKey = ""
 
+    /** Set by the service before [apply]. Android's own balance carries the balance, so this one stays centred. */
+    var systemBalance = false
+
+    /** Real stereo width runs through shell access, so the EQ's leaning steps aside. */
+    var realWidth = false
+
+    /**
+     * The session every app's media plays on through shell access, or 0. While there is one, the reverb goes there
+     * alone: on the apps' own sessions too, those that announce would get it twice.
+     */
+    var captureSession = 0
+
     /** Set by the service before [apply]. Two sounds are being compared, so changes shouldn't blur together. */
     var comparing = false
 
@@ -104,6 +119,10 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         latest = state
         if (builtMode != state.engineMode || builtLowLatency != state.lowLatency || builtFineEq != state.fineEq) rebuild(state)
         chains.values.forEach { push(it, state) }
+        chains.values.filter { it.surroundAdded }.forEach {
+            it.surroundAdded = false
+            putEffectBeforeSurround(it, state)
+        }
         reverbRoom = Processing.reverbFor(state, suspended)
         reverbLevel = ReverbRoom.reverbLevel(state.current.tone.reverbAmount)
         syncReverbs()
@@ -119,12 +138,14 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             reverbs.keys.toList().forEach(::releaseReverb)
             return
         }
-        for (session in pendingSessions.keys) {
+        val targets = if (captureSession != 0) listOf(captureSession) else pendingSessions.keys.toList()
+        reverbs.keys.filter { it !in targets }.forEach(::releaseReverb)
+        for (session in targets) {
             if (session in reverbRefused) continue
             try {
                 val reverb = reverbs[session] ?: EnvironmentalReverb(Int.MAX_VALUE, session).also {
                     reverbs[session] = it
-                    Log.i(TAG, "Reverb on session $session for ${pendingSessions[session]}: ${it.descriptor.name}")
+                    Log.i(TAG, "Reverb on session $session for ${pendingSessions[session] ?: "every app"}: ${it.descriptor.name}")
                 }
                 val wanted = reverbRoom to reverbLevel
                 if (reverbSent[session] != wanted) {
@@ -190,6 +211,21 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         if (chains.isEmpty()) return
         Log.i(TAG, "Resending every setting: $reason")
         refresh()
+    }
+
+    /**
+     * Makes the effect afresh, with [reason] in the log. On some phones, a Galaxy Fold8 among them, moving the sound to
+     * another output or back from a call resets the effect's processing while it still reads back every setting as
+     * sent, so resending changes nothing and only turning Eigentone off and on brought the sound back (GitHub issue
+     * #5). Making it afresh does what that did. The sound plays without the effect for the moment it takes, about
+     * 40 ms, so it's only done once a change has settled.
+     */
+    fun recreate(reason: String) {
+        val state = latest ?: return
+        if (chains.isEmpty()) return
+        Log.i(TAG, "Making the effect afresh: $reason")
+        builtMode = null
+        apply(state)
     }
 
     /** Another app took or returned control of an effect, so resend everything. */
@@ -361,7 +397,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
     private fun push(chain: Chain, state: AppState) {
         val map = mapper ?: return
         val dp = chain.dp
-        val surroundAllowed = if (systemSurroundRefused) state.copy(useSystemSurround = false) else state
+        val surroundAllowed = if (systemSurroundRefused) state.withoutPhoneSurround() else state
         // A comparison, such as Find my sound's A and B, is heard exactly as it is, without the playing app's preset
         // layered over it, which could hide the difference: with Larger, an app preset that already lifts the bass
         // made two amounts of bass sound the same (tester report).
@@ -371,6 +407,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             attenuationDb,
             scheduledNight,
             outputKey,
+            leanWidth = !realWidth,
         )
         try {
             val gains = map.gains(target.filters)
@@ -378,9 +415,12 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             // Comparing with Bypass needs a clean switch, and the hearing check needs the EQ gone at once.
             val off = suspended || state.bypass
             val instant = suspended || comparing || chain.lastOff != off
+            // Android's stock virtualizer turns everything down a fixed amount once it's on, whatever its strength,
+            // so Surround sounded softer (user report). That much is given back while it's on, ahead of it.
+            val makeup = if (target.surround > 0.0 && !off && stockVirtualizer) STOCK_SURROUND_MAKEUP_DB else 0.0
             val step = GainRamp.next(
                 chain.lastGains, chain.lastRightGains, chain.lastInput,
-                gains, rightGains, target.inputDb.toFloat(),
+                gains, rightGains, (target.inputDb + makeup).toFloat(),
                 instant = instant,
             )
             val dynamicsStep = Dynamics.next(chain.lastDynamics, target.dynamics, instant)
@@ -391,7 +431,8 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             val started = System.nanoTime()
             val goingDown = chain.lastInput.isNaN() || step.inputDb < chain.lastInput
             // Bypass is the plain sound to compare against, so it has no balance either.
-            val balance = if (off) 0.0 else state.balanceFor(outputKey)
+            // With Android's own balance set by shell access, this one stays centred, so the two don't add up.
+            val balance = if (off || systemBalance) 0.0 else state.balanceFor(outputKey)
             if (goingDown) pushInput(chain, step.inputDb, balance)
             pushBands(dp, map, /* channel = */ 0, step.left, chain.lastGains)
             pushBands(dp, map, /* channel = */ 1, step.right, chain.lastRightGains)
@@ -472,6 +513,18 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         }
     }
 
+    /**
+     * Whether this phone's virtualizer is Android's stock one, from NXP, whose level drop was measured. Another maker's
+     * may differ, so it gets no correction rather than a guess.
+     */
+    private val stockVirtualizer: Boolean by lazy {
+        runCatching {
+            val all = android.media.audiofx.AudioEffect.queryEffects().orEmpty()
+                .filter { it.type == android.media.audiofx.AudioEffect.EFFECT_TYPE_VIRTUALIZER }
+            all.isNotEmpty() && all.all { it.implementor.contains("NXP", ignoreCase = true) }
+        }.getOrDefault(false)
+    }
+
     /** Only exists while in use, so turning surround off fully removes it from the audio path. */
     private fun pushSurround(chain: Chain, target: ProcessingTarget) {
         if (target.surround == chain.lastSurround) return
@@ -480,14 +533,17 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             releaseVirtualizer(chain)
             return
         }
+        var added = false
         try {
             val virtualizer = chain.virtualizer ?: Virtualizer(Int.MAX_VALUE, chain.session).also {
                 chain.virtualizer = it
                 spatialError = null
+                added = true
             }
             virtualizer.setStrength((target.surround * MAX_EFFECT_STRENGTH).toInt().toShort())
             virtualizer.enabled = true
-            // Automatic mode can leave it inactive on Bluetooth, so ask for headphone processing.
+            // Automatic mode can leave it inactive on Bluetooth, so ask for headphone processing. Left to itself, a
+            // Galaxy A54's chose mode 0, off, over Bluetooth.
             val stereo = AudioFormat.CHANNEL_OUT_STEREO
             val canBinaural = virtualizer.canVirtualize(stereo, Virtualizer.VIRTUALIZATION_MODE_BINAURAL)
             val forced = virtualizer.forceVirtualizationMode(Virtualizer.VIRTUALIZATION_MODE_BINAURAL)
@@ -495,9 +551,10 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             Log.i(
                 TAG,
                 "Surround on ${chain.label}: strength=${virtualizer.roundedStrength} canBinaural=$canBinaural " +
-                    "forced=$forced mode=$mode enabled=${virtualizer.enabled} control=${virtualizer.hasControl()}",
+                    "forced=$forced mode=$mode enabled=${virtualizer.enabled} control=${virtualizer.hasControl()} stock=$stockVirtualizer",
             )
             // Don't treat mode 0 as failure: on a Galaxy A54 it reads 0 while audibly working.
+            if (added) chain.surroundAdded = true
         } catch (e: Exception) {
             Log.w(TAG, "Surround unavailable on ${chain.label}", e)
             spatialError = "This phone refused its virtual surround, so stereo width is being used instead."
@@ -505,6 +562,31 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             systemSurroundRefused = true
             latest?.let { push(chain, it) }
         }
+    }
+
+    /**
+     * Puts Eigentone's effect in front of surround, by making it again while surround stays. Both ask Android to go
+     * last, and Android puts the newer one in front, so surround added later sat before Eigentone's effect. Android 14
+     * gives the volume only to the last effect that handles volume, and on a Mi 11 Ultra the surround in front of it
+     * put out silence. Surround last played, and sounded wider (user test). The effect is off only while it's remade.
+     */
+    private fun putEffectBeforeSurround(old: Chain, state: AppState) {
+        val surround = old.virtualizer ?: return
+        old.virtualizer = null
+        runCatching {
+            old.dp.enabled = false
+            old.dp.release()
+        }
+        chains.remove(old.session)
+        if (!attach(old.session, old.label)) {
+            runCatching { surround.enabled = false; surround.release() }
+            return
+        }
+        val chain = chains.getValue(old.session)
+        chain.virtualizer = surround
+        chain.lastSurround = old.lastSurround
+        push(chain, state)
+        Log.i(TAG, "Eigentone's effect put in front of surround on ${chain.label}")
     }
 
     private fun releaseVirtualizer(chain: Chain) {
@@ -580,6 +662,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
                 tamersUnavailable = mbcBands == Dynamics.BASIC_BANDS,
                 announcedApps = pendingSessions.values.distinct(),
                 reverbApps = reverbs.keys.mapNotNull { pendingSessions[it] }.distinct(),
+                reverbEveryApp = captureSession != 0 && captureSession in reverbs,
             ),
         )
     }
@@ -601,6 +684,12 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         private const val FRAME_MS_PRECISE = 20f
         private const val FRAME_MS_LOW_LATENCY = 10f
         private const val MAX_EFFECT_STRENGTH = 1000
+
+        /**
+         * How much quieter the stock virtualizer makes everything once on, measured on a Galaxy A54 after the
+         * virtualizer on the whole output: 1.3 dB for centred sound and 1.0 dB for wide, the same at 25% as at 100%.
+         */
+        private const val STOCK_SURROUND_MAKEUP_DB = 1.2
         private val BAND_COUNTS = listOf(128, 64, 32, 16)
         /**
          * Fine precision tries 256 first. Each band is a separate call into the audio system, about 0.3 ms on a

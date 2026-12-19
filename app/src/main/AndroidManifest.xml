@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -11,6 +13,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only requested if the spectrum analyser is turned on. Android's Visualizer requires it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+        Never shown to the user: only Eigentone's own shell access grants it, over wireless debugging, so that
+        Eigentone can switch wireless debugging back on to restart its helper after the phone restarts.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <queries>
         <!-- Lets per-app presets show app names instead of package names. -->
@@ -22,7 +31,16 @@
         <intent>
             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
         </intent>
+        <!-- Lets the Mono switch tell whether Shizuku is installed, and open it. -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
+
+    <!-- Started by Eigentone's own shell helper, never by anyone else's test runner: it lends Eigentone the shell's
+         audio routing, so the stage keeps running when the helper stops with wireless debugging. See StageHost. -->
+    <instrumentation
+        android:name=".shell.StageHost"
+        android:label="Eigentone stage"
+        android:targetPackage="${applicationId}" />
 
     <application
         android:name=".EigentoneApp"
@@ -38,7 +56,14 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- A player's "Equalizer" button, such as Spotify's, offers the apps that answer this, as other EQ apps do.
+                 Eigentone's EQ covers every app already, so it just opens. -->
+            <intent-filter>
+                <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <!-- The app's icon in the colour picked in Settings, one entry per swatch colour, of which only one is
              enabled at a time (user decision). Android can't recolour an icon itself. Blue is the default. -->
@@ -140,6 +165,15 @@
                 android:value="System-wide audio equaliser that must stay alive to keep the effect applied" />
         </service>
 
+        <service
+            android:name=".adb.PairingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Pairing with the phone's own wireless debugging while the user types the code shown in Settings" />
+        </service>
+
         <receiver
             android:name=".engine.StartReceiver"
             android:exported="false">
@@ -186,5 +220,18 @@
         <receiver
             android:name=".engine.WidgetReceiver"
             android:exported="false" />
+
+        <!-- The Bluetooth breakup notification's button, which steps to a steadier LDAC quality. -->
+        <receiver
+            android:name=".engine.BreakupReceiver"
+            android:exported="false" />
+        <!-- How Shizuku hands Eigentone its connection, used only to switch Android's Mono audio. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

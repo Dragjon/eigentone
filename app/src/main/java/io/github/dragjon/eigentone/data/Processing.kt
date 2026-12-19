@@ -183,6 +183,18 @@ object Processing {
     fun preampOf(preset: Preset): Double = preset.preampDb * preset.tone.correction
 
     /** The level going into the EQ for this preset, including any preview trim and an app preset's level over it. */
+    /**
+     * The level automatic headroom holds the preamp to, or null when the preamp is what's heard. Headroom keeps the
+     * level at minus the largest boost at most, so anywhere above that the slider moved and nothing changed (user
+     * report: above 0 dB, and it holds as much below 0 when the largest boost is bigger).
+     */
+    fun heldPreampDb(state: AppState): Double? {
+        val preamp = preampOf(state.current)
+        if (!state.autoHeadroom) return null
+        val held = Eq.inputGainDb(presetFilters(state.current), preamp, autoHeadroom = true)
+        return held.takeIf { it < preamp - 0.05 }
+    }
+
     fun inputOf(preset: Preset, filters: List<Filter>, autoHeadroom: Boolean, layerDb: Double = 0.0): Double =
         Eq.inputGainDb(filters, preampOf(preset) + layerDb, autoHeadroom) + preset.tone.trimDb
 
@@ -207,9 +219,15 @@ object Processing {
      * Each channel's filters, when they differ: ear correction for this output and stereo width. Null
      * when both channels get the same sound.
      */
-    fun channelFilters(state: AppState, outputKey: String, filters: List<Filter>): Pair<List<Filter>, List<Filter>>? {
+    fun channelFilters(
+        state: AppState,
+        outputKey: String,
+        filters: List<Filter>,
+        /** False while real width runs through shell access, which replaces the EQ's leaning. */
+        leanWidth: Boolean = true,
+    ): Pair<List<Filter>, List<Filter>>? {
         val ears = state.earsFor(outputKey)?.takeIf { it.enabled }
-        val width = state.current.tone.surround.takeIf { it > 0.0 && !state.useSystemSurround }
+        val width = state.current.tone.surround.takeIf { it > 0.0 && !state.phoneSurround && leanWidth }
         val (onlyLeft, onlyRight) = sidedFilters(state.current)
         if (ears == null && width == null && onlyLeft.isEmpty() && onlyRight.isEmpty()) return null
         val (sharedLeft, sharedRight) = if (ears == null) filters to filters else earCurves(filters, ears)
@@ -230,10 +248,38 @@ object Processing {
         val space = active.firstOrNull { it == "Width" || it == "Surround" }
         return buildList {
             add(EffectState(dynamics ?: "Comp", dynamics != null))
-            add(EffectState(space ?: if (state.useSystemSurround) "Surround" else "Width", space != null))
+            add(EffectState(space ?: if (state.phoneSurround) "Surround" else "Width", space != null))
             add(EffectState("Ears", "Ears" in active))
             add(EffectState("Reverb", "Reverb" in active))
             if ("Tame" in active) add(EffectState("Tame", true))
+        }
+    }
+
+    /** What the shell helper is running now, which only the engine knows, for [stripEffects]. */
+    data class ShellRunning(val mono: Boolean = false, val width: Boolean = false, val crossfeed: Boolean = false, val studio: Boolean = false)
+
+    /**
+     * Every effect for the status strip, in the order the sound passes through them (as the audio chain in Settings
+     * draws it), each on only while it's really acting on the sound. The strip shows the ones that are on, since with
+     * this many a row of off icons said little (user decision).
+     */
+    fun stripEffects(state: AppState, outputKey: String, scheduledNight: Boolean, shell: ShellRunning): List<EffectState> {
+        val live = state.enabled && !state.bypass
+        val active = activeEffects(state, outputKey, scheduledNight)
+        val dynamics = active.firstOrNull { it == "Night" || it == "Comp" || it == "Level" }
+        val kind = state.widthKind
+        return buildList {
+            add(EffectState("Mono", live && shell.mono))
+            if (kind == WidthKind.REAL) add(EffectState("Width", live && shell.width))
+            add(EffectState("Crossfeed", live && shell.crossfeed))
+            add(EffectState("Studio", live && shell.studio))
+            add(EffectState("Reverb", "Reverb" in active))
+            add(EffectState("Ears", "Ears" in active))
+            add(EffectState("Quiet", live && state.loudness))
+            if (kind == WidthKind.GENTLE) add(EffectState("Width", "Width" in active))
+            add(EffectState("Tame", "Tame" in active))
+            add(EffectState(dynamics ?: "Comp", dynamics != null))
+            if (kind == WidthKind.PHONE) add(EffectState("Surround", "Surround" in active))
         }
     }
 
@@ -251,7 +297,7 @@ object Processing {
                 state.leveller > 0.001 -> add("Level")
             }
             if (tone.harshTamer > 0.0 || tone.boomTamer > 0.0) add("Tame")
-            if (tone.surround > 0.0) add(if (state.useSystemSurround) "Surround" else "Width")
+            if (tone.surround > 0.0) add(if (state.phoneSurround) "Surround" else "Width")
             if (state.earsFor(outputKey)?.enabled == true) add("Ears")
             if (tone.reverb != ReverbRoom.OFF) add("Reverb")
         }
@@ -295,6 +341,7 @@ object Processing {
         attenuationDb: Double,
         scheduledNight: Boolean = false,
         outputKey: String = "",
+        leanWidth: Boolean = true,
     ): ProcessingTarget {
         val filters = effectiveFilters(state, attenuationDb, outputKey)
         val layerDb = layerLevelDb(state)
@@ -302,9 +349,9 @@ object Processing {
         val volume = state.volumeTrimDb.coerceAtMost(0.0)
         val input = inputOf(state.current, filters, state.autoHeadroom, layerDb)
         val night = if (scheduledNight) maxOf(state.nightMode, state.nightSchedule.amount) else state.nightMode
-        val dynamics = Dynamics.resolve(night, state.leveller, state.current.tone.compressor)
+        val dynamics = Dynamics.resolve(night, state.leveller, state.current.tone.compressor, input + volume)
         if (!state.bypass) {
-            val channels = channelFilters(state, outputKey, filters)
+            val channels = channelFilters(state, outputKey, filters, leanWidth)
             val (left, right) = channels ?: (filters to filters)
             // One level for both ears. Separate levels would shift the balance across every frequency.
             val shared = if (channels == null) {
@@ -312,6 +359,8 @@ object Processing {
             } else {
                 min(inputOf(state.current, left, state.autoHeadroom, layerDb), inputOf(state.current, right, state.autoHeadroom, layerDb))
             }
+            // Night mode and the leveller follow the level the effect really gives the compressor.
+            val dynamics = if (shared == input) dynamics else Dynamics.resolve(night, state.leveller, state.current.tone.compressor, shared + volume)
             return ProcessingTarget(
                 left, shared + volume, state.limiter,
                 nightMode = night,
@@ -319,7 +368,7 @@ object Processing {
                 limiterThresholdDb = state.limiterThresholdDb,
                 limiterSettings = state.limiterSettings(),
                 // Only the phone's own effect needs this. Stereo width is already in the channels' filters.
-                surround = if (state.useSystemSurround) state.current.tone.surround else 0.0,
+                surround = if (state.phoneSurround) state.current.tone.surround else 0.0,
                 leveller = state.leveller,
                 rightFilters = right,
                 dynamics = dynamics,
@@ -329,6 +378,7 @@ object Processing {
                     state.current.tone.bassCharacter,
                     (state.current.tone.bassDb * state.current.tone.strength).coerceAtLeast(0.0),
                     dynamicRanges(state.current),
+                    inputDb = shared + volume,
                 ),
             )
         }

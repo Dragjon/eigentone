@@ -1,5 +1,8 @@
 package io.github.dragjon.eigentone.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -160,7 +163,9 @@ private fun HeadphonePicker(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 // Kept with the choice of headphones it corrects (tester feedback), applied as it's dragged.
                 TrimControl(outputKey, trim)
-                androidx.compose.material3.HorizontalDivider(color = Palette.Line, modifier = Modifier.padding(vertical = 4.dp))
+                // Space rather than a line: the panels' line colour all but disappears on a dialog, and showed as a stray
+                // mark above the first choice (user feedback).
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
                 if (wired) {
                     PickRow(
                         if (matched != null) {
@@ -225,27 +230,38 @@ private fun HeadphonePicker(
 /** How much louder or quieter these headphones are than estimated, in whole dB. */
 @Composable
 private fun TrimControl(outputKey: String, trim: Double) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SettingLabel(stringResource(R.string.ui_safe_trim), Help.safeTrim, Modifier.weight(1f))
-            Text(signedDb(trim, decimals = 0), style = Readout, color = if (trim == 0.0) Palette.TextDim else Palette.Text)
-        }
-        androidx.compose.material3.Slider(
+    // The app's own slider, as everywhere else. It brings its own side padding, which the dialog already has, so it's
+    // widened by that much to line up with the rows below.
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val extra = (SLIDER_SIDE_DP * 2).dp.roundToPx()
+            val wider = constraints.copy(
+                minWidth = constraints.minWidth + extra,
+                maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
+            )
+            val placeable = measurable.measure(wider)
+            layout(placeable.width - extra, placeable.height) { placeable.place(-extra / 2, 0) }
+        },
+    ) {
+        SliderSetting(
+            title = stringResource(R.string.ui_safe_trim),
+            tip = Help.safeTrim,
+            readout = signedDb(trim, decimals = 0),
             value = trim.toFloat(),
-            onValueChange = { v ->
+            range = -TRIM_RANGE_DB..TRIM_RANGE_DB,
+            default = 0f,
+            origin = 0f,
+            detail = stringResource(R.string.ui_safe_trim_detail),
+            onChange = { v ->
                 val db = v.roundToInt().toDouble()
                 Repo.update { s -> s.copy(headphoneTrims = if (db == 0.0) s.headphoneTrims - outputKey else s.headphoneTrims + (outputKey to db)) }
             },
-            valueRange = -TRIM_RANGE_DB..TRIM_RANGE_DB,
-            colors = androidx.compose.material3.SliderDefaults.colors(
-                thumbColor = Palette.Lit,
-                activeTrackColor = Palette.Lit,
-                inactiveTrackColor = Palette.Line,
-            ),
         )
-        Text(stringResource(R.string.ui_safe_trim_detail), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
     }
 }
+
+/** The side padding [SliderSetting] brings. */
+private const val SLIDER_SIDE_DP = 16
 
 @Composable
 private fun PickRow(label: String, selected: Boolean, onClick: () -> Unit) {

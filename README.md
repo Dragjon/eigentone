@@ -26,7 +26,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots-dark.webp">
-    <img src="docs/images/screenshots-light.webp" width="100%" alt="Eight screenshots of Eigentone: the graphic EQ over the live spectrum, the parametric EQ, the 350-shape library, the Effects tab, the Presets tab, headphone correction on the Earbuds tab, the strip's drawer with volume in 1% steps and each effect, and Settings">
+    <img src="docs/images/screenshots-light.webp" width="100%" alt="Eight screenshots of Eigentone: the graphic EQ over the live spectrum, the parametric EQ, the 350-shape library, crossfeed, mono and Studio on the Effects tab, the Presets tab, headphone correction on the Earbuds tab, the strip's drawer with volume in 1% steps and each effect, and Settings">
   </picture>
 </p>
 
@@ -41,6 +41,7 @@ We take inspiration from KDE Plasma's motto: **simple by default, powerful when 
 | Reason | What it means |
 |---|---|
 | **Everything is free** | No paid tier and nothing locked. Reverb, surround and the compressor are free like the rest. |
+| **It reaches past Android's limits** | Shell access, set up once through wireless debugging with no root, adds mono, real width, crossfeed, Studio speakers and rooms, and reverb for every app. |
 | **It's open source** | GPL v3, so anyone can check what it does with their audio, build it themselves, or improve it. |
 | **It fits you, not just your headphones** | AutoEq corrections fix the headphones. The hearing check, a separate EQ for each ear and *Find my sound* fit the sound to you. |
 | **It's honest about what it changes** | Comparisons and Bypass are loudness-matched, so louder never wins by accident, and it warns when a setting could clip. |
@@ -54,6 +55,7 @@ We take inspiration from KDE Plasma's motto: **simple by default, powerful when 
 | 350-shape library | *Find my sound*, a level-matched A/B test | Night mode on a schedule |
 | Compressor, dynamic EQ, limiter | Peak finder, frequency sweep, speaker and car measurement | Quick Settings tile and widget |
 | Volume in 1% steps | Safe volume: how loud it is at your ears, and for how long that's safe | Undo, redo, Save and Discard |
+| Mono, real width, crossfeed and Studio with shell access | Bluetooth codec and LDAC quality | A volume for each app, evened out for you |
 
 Every feature is listed in [Features](docs/FEATURES.md), and [Eigentone and Wavelet](docs/COMPARISON.md) compares it with the best-known alternative.
 

@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- A shell prompt, ">_", with no window around it, so it sits in the switch's round thumb as its own mark. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4.4,7.6L5.9,6.1L11.8,12L5.9,17.9L4.4,16.4L8.8,12Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12.6,15.9h7v2.1h-7z" />
+</vector>

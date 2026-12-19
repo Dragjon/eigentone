@@ -104,7 +104,7 @@ private const val CARD_COLUMNS = 2
 private const val FOLLOW_WARNING_DB = 0.75
 
 /** Survives rotation, so Cancel can always put back exactly what was there before. */
-private val PresetSaver = Saver<Preset, String>(
+internal val PresetSaver = Saver<Preset, String>(
     save = { Json.encodeToString(Preset.serializer(), it) },
     restore = { Json.decodeFromString(Preset.serializer(), it) },
 )

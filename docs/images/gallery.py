@@ -13,7 +13,7 @@ SHOTS = [
     ("01-equaliser", "Graphic EQ"),
     ("02-parametric", "Parametric EQ"),
     ("03-shape-library", "350 shapes"),
-    ("04-effects", "Effects"),
+    ("04-effects", "Studio and crossfeed"),
     ("05-presets", "Presets"),
     ("06-earbuds", "Headphone correction"),
     ("07-volume-drawer", "Volume and effects"),
@@ -53,7 +53,7 @@ for theme, c in THEMES.items():
     canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(22)))
     draw = ImageDraw.Draw(canvas)
     for (name, label), (x, y) in zip(SHOTS, positions):
-        shot = Image.open(f"{shots_dir}/{name}-0.45.0.png").convert("RGB").resize((W, H), Image.LANCZOS)
+        shot = Image.open(f"{shots_dir}/{name}-0.46.0.png").convert("RGB").resize((W, H), Image.LANCZOS)
         canvas.paste(shot, (x, y), mask)
         # A hairline rim, so the dark screenshots keep their edge on the dark page.
         draw.rounded_rectangle((x, y, x + W - 1, y + H - 1), RADIUS, outline=c["rim"], width=2)

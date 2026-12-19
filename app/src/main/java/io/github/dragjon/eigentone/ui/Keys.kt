@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -220,12 +221,18 @@ val RowPressShape = concentric(PANEL_RADIUS_DP, ROW_PRESS_INSET_DP)
  */
 fun Modifier.insetPress(
     source: MutableInteractionSource,
-    shape: androidx.compose.ui.graphics.Shape = RowPressShape,
+    shape: androidx.compose.ui.graphics.Shape? = null,
     horizontal: androidx.compose.ui.unit.Dp = ROW_PRESS_INSET_DP.dp,
     vertical: androidx.compose.ui.unit.Dp = ROW_PRESS_INSET_DP.dp,
-): Modifier = padding(horizontal = horizontal, vertical = vertical)
-    .clip(shape)
-    .indication(source, androidx.compose.material3.ripple())
+): Modifier = composed {
+    // By default the shape of whatever the row sits in: a panel, or a group inside one (see RowGroup).
+    padding(horizontal = horizontal, vertical = vertical)
+        .clip(shape ?: LocalRowPressShape.current)
+        .indication(source, androidx.compose.material3.ripple())
+}
+
+/** The press shape for rows in the current container, so a row inside a smaller-cornered group still runs parallel to it. */
+val LocalRowPressShape = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Shape> { RowPressShape }
 
 /** A menu item's flash, inset and rounded as a row's is. Pair with [MenuItemPadding] so its words stay put. */
 fun Modifier.menuPress(): Modifier = padding(horizontal = ROW_PRESS_INSET_DP.dp).clip(RowPressShape)

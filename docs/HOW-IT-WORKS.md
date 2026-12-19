@@ -52,6 +52,25 @@ flowchart LR
 
 Virtual surround and reverb are separate Android effects alongside this chain. Why they work the way they do is in [Known limits](KNOWN-LIMITS.md).
 
+Night mode, the leveller, the compressor, Clarity, Bass character and dynamic filters all measure against the music before the input gain. Their thresholds move with the preamp and headroom, so a preset turned down by its preamp, or headroom growing as the EQ is edited, doesn't change how hard they work. Clarity's tamers tighten the compressor's band by their amount rather than taking the stronger of the two.
+
+### With shell access
+
+Android's effects shape each channel alone, so mixing the channels needs the shell. With shell access, media is rerouted into a loopback, mixed in Eigentone's own stage and played again, and then passes through the chain above.
+
+```mermaid
+flowchart LR
+    A["Any app's media"] --> S["Loopback<br/>(shell's audio routing)"]
+    S --> M["Mono blend"]
+    M --> W["Real width<br/>and crossfeed"]
+    W --> St["Studio<br/>impulse response"]
+    St --> R["Reverb"]
+    R --> C["The chain above"]
+    C --> F["Your headphones"]
+```
+
+The helper is started over wireless debugging, the way the Shizuku app starts, and lends Eigentone the shell's audio routing permission and two for the Bluetooth codec, so the stage keeps running in Eigentone's own process with wireless debugging off. The stage adds about 90 ms, and only runs while one of its effects is on. Video and game apps can be left out so they stay in sync. Crossfeed feeds the lows below 700 Hz across, as bs2b does, at its strongest setting at 100%.
+
 ## What a preset holds
 
 | Saved with each preset | Kept for each output | Global, across presets |
