@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Everything Eigentone does, grouped by what you'd use it for.
+Everything Eigentone does, grouped by what you'd use it for. For every setting explained in full, screen by screen, see the [user guide](guide/README.md).
 
 > [!TIP]
 > Most of this is tucked away until you want it. With **Advanced controls** off, the app shows the essentials, and anything you've changed always stays in view. Switch it on under Settings → Controls to see every control.

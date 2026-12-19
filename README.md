@@ -57,7 +57,7 @@ We take inspiration from KDE Plasma's motto: **simple by default, powerful when 
 | Volume in 1% steps | Safe volume: how loud it is at your ears, and for how long that's safe | Undo, redo, Save and Discard |
 | Mono, real width, crossfeed and Studio with shell access | Bluetooth codec and LDAC quality | A volume for each app, evened out for you |
 
-Every feature is listed in [Features](docs/FEATURES.md), and [Eigentone and Wavelet](docs/COMPARISON.md) compares it with the best-known alternative.
+Every feature is listed in [Features](docs/FEATURES.md), every setting is explained in the [user guide](docs/guide/README.md), and [Eigentone and Wavelet](docs/COMPARISON.md) compares it with the best-known alternative.
 
 ## Get started
 
@@ -72,6 +72,7 @@ Every feature is listed in [Features](docs/FEATURES.md), and [Eigentone and Wave
 
 | For listeners | What's inside |
 |---|---|
+| [User guide](docs/guide/README.md) | Every screen and setting explained in full, from setup to troubleshooting |
 | [Features](docs/FEATURES.md) | Everything Eigentone does, with screenshots |
 | [Eigentone and Wavelet](docs/COMPARISON.md) | A side-by-side comparison |
 | [Installing and updating](docs/INSTALL.md) | Install, update, and the phones it's been tested on |
