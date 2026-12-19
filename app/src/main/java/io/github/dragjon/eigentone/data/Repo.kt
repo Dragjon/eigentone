@@ -480,7 +480,7 @@ object Repo {
     fun nextPreset() {
         if (toolBusy) return
         val state = _state.value
-        val all = BuiltIns.availableFor(listOf(output.value.key)) + state.presets
+        val all = BuiltIns.all + state.presets
         val cycle = all.filter { it.id in state.favorites }.ifEmpty { all }
         val index = cycle.indexOfFirst { it.id == state.current.id }
         loadPreset(cycle[(index + 1) % cycle.size])

@@ -761,7 +761,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_hide_timing_and_crossovers" formatted="false">Hide timing and crossovers</string>
     <string name="ui_listening_on" formatted="false">• Listening on: %1$s</string>
     <string name="ui_my_current_sound_recommended" formatted="false">My current sound: %1$s (recommended)</string>
-    <string name="ui_correction" formatted="false">%1$s correction</string>
     <string name="ui_question_of" formatted="false">Question %1$s of %2$s</string>
     <string name="ui_play_version" formatted="false">Play version %1$s</string>
     <string name="ui_tap_to_hear" formatted="false">Tap to hear</string>
@@ -949,13 +948,9 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_loud_music_could_reach_the_limiter" formatted="false">Loud music could reach %1$s. The limiter is holding it back, which can flatten peaks. Lowering the preamp or compressor makeup avoids that.</string>
     <string name="ui_level_going_into_the_eq" formatted="false">Level going into the EQ: %1$s</string>
     <string name="ui_none" formatted="false">None</string>
-    <string name="ui_use_correction" formatted="false">Use %1$s correction</string>
     <string name="ui_assign" formatted="false">Assign %1$s</string>
-    <string name="ui_use_short" formatted="false">Use</string>
-    <string name="ui_assign_correction_detail" formatted="false">Made for this model, to make it sound neutral</string>
     <string name="ui_current_preset_assigned" formatted="false">The preset in use is the one assigned</string>
     <string name="ui_your_presets" formatted="false">Your presets</string>
-    <string name="ui_liberty_4_nc_correction" formatted="false">Liberty 4 NC correction</string>
     <string name="ui_general" formatted="false">General</string>
     <string name="ui_add_to_favourites" formatted="false">Add %1$s to favourites</string>
     <string name="ui_remove_from_favourites" formatted="false">Remove %1$s from favourites</string>
@@ -1067,7 +1062,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
         <item quantity="other" formatted="false">%1$s, tone %2$d. Part %3$d of %4$d, after %5$d answers.</item>
     </plurals>
     <string name="ui_no" formatted="false">No</string>
-    <string name="ui_correction_recommended" formatted="false">%1$s correction (recommended)</string>
     <string name="ui_which_note_is_stronger" formatted="false">Which of these two notes is stronger?</string>
     <string name="ui_which_note_is_weaker" formatted="false">Which of these two notes is weaker?</string>
     <string name="engine_channel" formatted="false">Equaliser running</string>

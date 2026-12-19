@@ -30,6 +30,8 @@ Also new:
 - **The preamp says when headroom holds it.** Automatic headroom keeps the level low enough that boosts don't clip, so a preamp set above that changes nothing. The preamp now says the level it's held at.
 - **Balance is Eigentone's own**, per device, with no extra access needed.
 - **Help past Android's restricted setting.** When Eigentone was installed from a file, Android blocks access to what's playing until you allow it, and its own message doesn't say how. Eigentone now shows the two steps, with Xiaomi's App info in mind.
+- **Back goes to the Equaliser** from Effects, Presets and the device tab, and only Back from there leaves the app. Settings still returns to the page it opened over.
+- **The Liberty 4 NC presets are gone.** They were built in for one model of earbuds, and showed in the preset chooser whatever you used. Find headphones covers that model like any other. If your setup used one, it's kept as a preset of your own, with nothing changed.
 
 **Fixes:**
 
@@ -40,6 +42,9 @@ Also new:
 - **The phone's own surround went silent** on Android 14 when turned on after Eigentone's EQ. Eigentone's effect now moves in front of it, so both play.
 - **The graphic EQ's first and last faders** cut off half their halo when selected.
 - **Safe volume's ring** was stark black on the light theme and white on the dark one. It now takes the graph's colour.
+- **Taps went through the strip's open drawer** to the page beneath, where they landed on a gap between its rows, so a control under the drawer could change, or the preset chooser open, without meaning to.
+- **Studio, Mono, Crossfeed and Reverb in the drawer** now scroll to their own setting, rather than to the top of Space with the setting below the screen.
+- **The drawer had a tall empty band at its foot** over the Equaliser tab when only one effect was on.
 
 ## 0.45.0
 

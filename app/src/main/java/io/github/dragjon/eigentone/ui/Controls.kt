@@ -199,7 +199,7 @@ fun SettingsSection(
             // Bringing it into view only scrolled as little as would show it, which left a section further down the
             // page low on the screen with empty page above it (tester feedback).
             delay(FOLD_MS + 120L)
-            val place = sectionPlace[0]
+            val place = SectionFocus.row?.let { SectionFocus.rows[it] }?.takeIf { it.isAttached } ?: sectionPlace[0]
             if (page != null && place != null && place.isAttached) {
                 val view = page.viewport()
                 val by = place.positionInRoot().y - view.top - topCover + FOCUS_TUCK_DP * density
@@ -207,6 +207,7 @@ fun SettingsSection(
             } else {
                 requester.bringIntoView(wholeSection())
             }
+            SectionFocus.row = null
             SectionFocus.request = null
         }
     }
@@ -441,7 +442,17 @@ val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageScroll?> {
 /** A section another part of the app wants shown, by its title. The section clears it once it has opened. */
 object SectionFocus {
     var request by mutableStateOf<String?>(null)
+    /**
+     * A row inside that section to stop at instead of its heading, for one lower down a long section, such as Studio
+     * under Width, Crossfeed and Mono in Space, which the heading alone left below the screen (user report).
+     */
+    var row by mutableStateOf<String?>(null)
+    /** Where each row marked with [focusRow] is, by its name. */
+    val rows = mutableMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>()
 }
+
+/** Marks a row another part of the app can ask to be shown, through [SectionFocus.row]. */
+fun Modifier.focusRow(name: String): Modifier = onGloballyPositioned { SectionFocus.rows[name] = it }
 
 /**
  * Whether the page this is on is the tab in view. Pages out of view stay built but shouldn't act. It's asked

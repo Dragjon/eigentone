@@ -136,9 +136,7 @@ Add or remove low end and brightness on top of the correction.
 
 ### Assigned preset
 
-The preset that loads for this output, such as your earbuds or the phone speaker. Pick one from the list, or tap **Use** to assign the preset in use now. **Clear** removes the assignment. A tick shows when the preset in use is the assigned one.
-
-When a built-in or found correction matches these headphones, the section offers **Use (name) correction**, made for this model to make it sound neutral.
+The preset that loads for this output, such as your earbuds or the phone speaker. Tap it to choose from every preset. The one you pick also starts playing straight away. **Clear** removes the assignment, with Undo. A tick shows when the preset in use is the assigned one.
 
 ### Earbud noise mode
 

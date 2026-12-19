@@ -108,7 +108,6 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
             FinderStep.INTRO -> Intro(
                 outputLabel = output.label,
                 // Read directly, because the service's output isn't known while Eigentone is off.
-                correction = rememberConnectedOutputNames().firstNotNullOfOrNull(BuiltIns::correctionFor),
                 current = before.current,
                 onStart = ::begin,
                 onFind = { finding = true },
@@ -167,7 +166,6 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
 @Composable
 private fun Intro(
     outputLabel: String,
-    correction: Preset?,
     current: Preset,
     onStart: (Preset) -> Unit,
     onFind: () -> Unit,
@@ -198,17 +196,7 @@ private fun Intro(
             Text(stringResource(R.string.ui_my_current_sound_recommended, current.name))
         }
     }
-    if (correction != null) {
-        if (hasOwnSound) {
-            FilledTonalButton(onClick = { onStart(correction) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.ui_correction, correction.name))
-            }
-        } else {
-            Button(onClick = { onStart(correction) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(stringResource(R.string.ui_correction_recommended, correction.name))
-            }
-        }
-    } else if (hasOwnSound) {
+    if (hasOwnSound) {
         FilledTonalButton(onClick = onFind, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_find_my_headphones_first)) }
     } else {
         Button(onClick = onFind, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.ui_find_my_headphones_first_recommended)) }

@@ -54,11 +54,9 @@ import io.github.dragjon.eigentone.dsp.GraphicEq
 @Composable
 fun CurveCompareScreen(onClose: () -> Unit) {
     val state by Repo.state.collectAsStateWithLifecycle()
-    // The same choice as everywhere else: corrections for particular headphones only while those are
-    // connected, though the one in use is always there to compare.
-    val connected = rememberConnectedOutputNames()
-    val presets = remember(connected, state.presets, state.current.id) {
-        val offered = BuiltIns.availableFor(connected) + state.presets
+    // Every preset, and the one in use, even if it's an edit not yet saved, so it can always be compared.
+    val presets = remember(state.presets, state.current.id) {
+        val offered = BuiltIns.all + state.presets
         val inUse = Repo.allPresets(state).firstOrNull { it.id == state.current.id }
         if (inUse != null && offered.none { it.id == inUse.id }) listOf(inUse) + offered else offered
     }

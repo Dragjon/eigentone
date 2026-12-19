@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -177,7 +178,11 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
             // The same faint outline as the tab bar, the strip's partner at the bottom.
             .border(1.dp, Palette.Line.copy(alpha = 0.6f), StripShape)
             // Where the strip and its drawer are, so a tap anywhere else can close the drawer.
-            .onGloballyPositioned { StripDrawer.bounds = it.boundsInRoot() },
+            .onGloballyPositioned { StripDrawer.bounds = it.boundsInRoot() }
+            // The open drawer lies over the page, and a touch on its gaps, padding or dividers, where nothing of its
+            // own listens, went through to the control beneath (user report). Listening here, without consuming,
+            // makes the whole card the one touched, so the page below never hears it while the rows still do.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
     // Ripples and icons stay light on the green whichever theme the page uses.
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Palette.StripText) {
@@ -412,7 +417,7 @@ object StripDrawer {
     var cover by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
 }
 
-/** Marks a control the strip's open drawer should cover whole, or not reach, rather than end across. */
+/** Marks a control the strip's open drawer shouldn't end just short of its foot. */
 fun Modifier.stripCover(): Modifier = composed {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { StripDrawer.cover = null } }
     onGloballyPositioned { StripDrawer.cover = it.boundsInRoot() }
@@ -420,12 +425,15 @@ fun Modifier.stripCover(): Modifier = composed {
 
 /**
  * How tall the drawer should be when its top is at [topPx] and its rows need [naturalPx]: taller, to clear [cover]
- * by [marginPx], if it would otherwise end within that margin of it or across it. Pure, so it can be followed.
+ * by [marginPx], if it would otherwise end across the lower half of it. Pure, so it can be followed.
  */
 internal fun drawerHeightPx(topPx: Float, naturalPx: Int, cover: androidx.compose.ui.geometry.Rect?, marginPx: Float): Int {
     if (cover == null || topPx.isNaN() || cover.top < topPx) return naturalPx
     val bottom = topPx + naturalPx
-    val endsOnIt = bottom > cover.top - marginPx && bottom < cover.bottom + marginPx
+    // Only once it already covers most of the control, so a sliver of its foot doesn't peek out. Ending higher, it
+    // keeps its own height: stretching from near the top left a tall empty band at the drawer's foot, as when one
+    // effect is on, over the Equaliser tab (user report).
+    val endsOnIt = bottom >= cover.center.y && bottom < cover.bottom + marginPx
     return if (endsOnIt) kotlin.math.ceil(cover.bottom + marginPx - topPx).toInt() else naturalPx
 }
 

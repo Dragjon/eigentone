@@ -158,7 +158,7 @@ class EqTest {
 
     @Test
     fun liberty4NcPresetsMatchTheirSourceProfiles() {
-        val byId = io.github.dragjon.eigentone.data.BuiltIns.all.associateBy { it.id }
+        val byId = io.github.dragjon.eigentone.data.BuiltIns.retired.associateBy { it.id }
         val main = byId.getValue("builtin:liberty4nc")
         val bass = byId.getValue("builtin:liberty4nc-bass")
         val rtings = byId.getValue("builtin:liberty4nc-rtings")
@@ -172,25 +172,46 @@ class EqTest {
     }
 
     @Test
-    fun libertyPresetsOnlyAppearWhenThoseEarbudsAreConnected() {
+    fun retiredLibertyPresetsAreNoLongerOffered() {
         val builtIns = io.github.dragjon.eigentone.data.BuiltIns
-        fun libertyCount(names: List<String>) = builtIns.availableFor(names).count { "Liberty" in it.name }
-
-        assertEquals(3, libertyCount(listOf("SM-A546E", "soundcore Liberty 4 NC")))
-        assertEquals(3, libertyCount(listOf("Bluetooth:soundcore Liberty 4 NC")))
-        assertEquals(0, libertyCount(listOf("SM-A546E", "Other Buds")))
-        assertEquals(0, libertyCount(listOf("speaker")))
-        assertEquals(0, libertyCount(emptyList()))
-        assertEquals(builtIns.all.size - 3, builtIns.availableFor(emptyList()).size)
-        // Hidden isn't deleted, so an output already assigned to one can still load it.
-        assertEquals(3, builtIns.all.count { "Liberty" in it.name })
+        assertEquals(0, builtIns.all.count { "Liberty" in it.name })
+        assertEquals(3, builtIns.retired.size)
     }
 
     @Test
-    fun outputNamesFindTheirCorrectionPreset() {
-        val find = io.github.dragjon.eigentone.data.BuiltIns::correctionFor
-        assertEquals("builtin:liberty4nc", find("Bluetooth:soundcore Liberty 4 NC")?.id)
-        assertNull(find("Bluetooth:Other Buds"))
-        assertNull(find("speaker"))
+    fun aSetupUsingARetiredPresetKeepsItAsItsOwn() {
+        val builtIns = io.github.dragjon.eigentone.data.BuiltIns
+        val main = builtIns.retired.first { it.id == "builtin:liberty4nc" }
+        val bass = builtIns.retired.first { it.id == "builtin:liberty4nc-bass" }
+        val edited = main.copy(preampDb = -1.0)
+        val state = io.github.dragjon.eigentone.data.AppState(
+            current = edited,
+            outputProfiles = mapOf("Bluetooth:soundcore Liberty 4 NC" to main.id, "speaker" to "builtin:flat"),
+            appProfiles = mapOf("com.spotify.music" to bass.id),
+            favorites = setOf(main.id, "builtin:flat"),
+        ).withRetiredBuiltInsKept()
+
+        val keptMain = builtIns.keptId(main.id)
+        val keptBass = builtIns.keptId(bass.id)
+        assertEquals(setOf(keptMain, keptBass), state.presets.map { it.id }.toSet())
+        // The saved copy is the original, with its target kept, and the edit in use stays an edit of it.
+        val saved = state.presets.first { it.id == keptMain }
+        assertEquals(main.filters, saved.filters)
+        assertEquals("Liberty 4 NC", saved.name)
+        assertTrue(saved.tone.correctionInfo != null)
+        assertEquals(keptMain, state.current.id)
+        assertEquals(-1.0, state.current.preampDb, 0.0)
+        assertEquals(keptMain, state.outputProfiles.getValue("Bluetooth:soundcore Liberty 4 NC"))
+        assertEquals("builtin:flat", state.outputProfiles.getValue("speaker"))
+        assertEquals(keptBass, state.appProfiles.getValue("com.spotify.music"))
+        assertEquals(setOf(keptMain, "builtin:flat"), state.favorites)
+        // Running again, as each load does, changes nothing more.
+        assertEquals(state, state.withRetiredBuiltInsKept())
+    }
+
+    @Test
+    fun aSetupNotUsingThemIsLeftAlone() {
+        val state = io.github.dragjon.eigentone.data.AppState()
+        assertEquals(state, state.withRetiredBuiltInsKept())
     }
 }

@@ -86,7 +86,8 @@ object BackupCodec {
     fun merge(state: AppState, backup: Backup): AppState {
         val incoming = backup.presets.associateBy { it.id }
         val kept = state.presets.filterNot { it.id in incoming }
-        val known = (BuiltIns.all + kept + backup.presets).map { it.id }.toSet()
+        // Retired built-ins count as known, so an older backup's choices reach the step below that keeps them.
+        val known = (BuiltIns.all + BuiltIns.retired + kept + backup.presets).map { it.id }.toSet()
         val incomingShapes = backup.customShapes.map { it.id }.toSet()
         return state.copy(
             presets = kept + backup.presets,
@@ -109,7 +110,7 @@ object BackupCodec {
             earCorrection = backup.earCorrection ?: state.earCorrection,
             hearing = backup.hearing ?: state.hearing,
             compressor = backup.compressor ?: state.compressor,
-        ).withLegacyCompressorMoved()
+        ).withLegacyCompressorMoved().withRetiredBuiltInsKept()
     }
 
     private fun sanitise(ears: EarCorrection) =

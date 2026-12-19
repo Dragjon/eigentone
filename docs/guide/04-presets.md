@@ -27,7 +27,6 @@ The list has these groups, in order.
 |---|---|
 | **Your presets** | Presets you've saved. The one in use is ticked |
 | Your folders | Any folder you've put presets in, each as its own group |
-| **Liberty 4 NC correction** | Built-in corrections for Soundcore's Liberty 4 NC earbuds. **Liberty 4 NC**, **Liberty 4 NC + bass** and **Liberty 4 NC (Rtings)** |
 | **General** | Built-in starting points. **Flat** (no EQ), **Warm bass**, **Clear vocals**, **Bright air**, **V-shape** and **Phone speaker** |
 
 Built-in presets can't be deleted or changed, but you can save your edits to one as a new preset.

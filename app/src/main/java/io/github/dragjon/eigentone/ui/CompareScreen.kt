@@ -199,8 +199,7 @@ private fun Choose(
     onCancel: () -> Unit,
 ) {
     val state by Repo.state.collectAsStateWithLifecycle()
-    val connected = rememberConnectedOutputNames()
-    val presets = remember(connected, state.presets) { BuiltIns.availableFor(connected) + state.presets }
+    val presets = remember(state.presets) { BuiltIns.all + state.presets }
     /** The saved version of a preset that's been edited sits beside the edited one, so it says which it is. */
     fun label(preset: Preset) = if (preset.id == current.id) appText(R.string.ui_saved, preset.name) else preset.name
     fun nameOf(id: String?) = when (id) {

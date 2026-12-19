@@ -619,6 +619,12 @@ private fun AppScreen(
                 "Tame" -> Tab.SOUND to R.string.ui_dynamic_eq
                 else -> Tab.SOUND to R.string.ui_space
             }
+            // Space is long, so its effects stop at their own row rather than at the section's heading.
+            SectionFocus.row = when (name) {
+                "Width", "Surround" -> "Width"
+                "Crossfeed", "Mono", "Studio", "Reverb" -> name
+                else -> null
+            }
             if (target == Tab.SYSTEM && tab != Tab.SYSTEM) setBeforeSettings(tab)
             if (target != tab) tabScope.launch { scrolls.getValue(target).scrollTo(0) }
             setTab(target)
@@ -729,6 +735,12 @@ private fun AppScreen(
                     backProgress = 0f
                     throw e
                 }
+            }
+            // Back from Effects, Presets or the device tab goes to the Equaliser, the app's home, and only Back from
+            // there leaves the app (user decision). Settings keeps returning to the page it opened over, above. An open
+            // drawer still closes first.
+            androidx.activity.compose.BackHandler(enabled = tab != Tab.EQ && tab != Tab.SYSTEM && !StripDrawer.open) {
+                setTab(Tab.EQ)
             }
             var pageOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             var pageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
@@ -1102,9 +1114,8 @@ private fun TopBar(
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val connectedNames = rememberConnectedOutputNames()
-        val quickPresets = remember(state.current.id, state.favorites, state.presets, connectedNames) {
-            PresetOrganiser.quickKeys(state, BuiltIns.availableFor(connectedNames) + state.presets)
+        val quickPresets = remember(state.current.id, state.favorites, state.presets) {
+            PresetOrganiser.quickKeys(state, BuiltIns.all + state.presets)
         }
         PresetSwitcher(
             label = statusLine(state, status),
@@ -2636,6 +2647,7 @@ private fun SpaceSection(state: AppState, saved: Tone?) {
         // Which kind of width, right above the slider it changes, so it's plain what the slider is doing, and the two
         // in one group.
         RowGroup {
+        Column(Modifier.fillMaxWidth().focusRow("Width")) {
         SettingBlock(stringResource(R.string.ui_width_kind), Help.widthKind, spacing = 8.dp) {
             WordSegments(
                 labels = listOf(
@@ -2677,15 +2689,16 @@ private fun SpaceSection(state: AppState, saved: Tone?) {
             openLabel = stringResource(R.string.ui_open_shell_access),
         )
         }
+        }
         // Grouped by what they do, rather than loose rows between groups (user feedback): mixing left and right,
         // then the room around the sound.
         RowGroup {
-            CrossfeedRow(state, saved)
-            MonoRow(state, saved)
+            Column(Modifier.fillMaxWidth().focusRow("Crossfeed")) { CrossfeedRow(state, saved) }
+            Column(Modifier.fillMaxWidth().focusRow("Mono")) { MonoRow(state, saved) }
         }
         RowGroup {
-            StudioRows(state, saved)
-            ReverbRow(state, status, saved)
+            Column(Modifier.fillMaxWidth().focusRow("Studio")) { StudioRows(state, saved) }
+            Column(Modifier.fillMaxWidth().focusRow("Reverb")) { ReverbRow(state, status, saved) }
         }
         // The two that keep sound in step with the picture, together.
         RowGroup {
@@ -3532,7 +3545,6 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
     val supportsModes = Profiles.supportsModes(outputKey)
     val assignKey = if (supportsModes) Profiles.modeKey(outputKey, state.listeningMode) else outputKey
     val assigned = Profiles.presetIdFor(state, outputKey)?.let(Repo::findPreset)
-    val correction = BuiltIns.correctionFor(outputKey)
     val alreadyAssigned = assigned?.id == state.current.id
     var choosing by rememberSaveable { mutableStateOf(false) }
     val snackScope = LocalSnackScope.current
@@ -3621,18 +3633,6 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
                 Repo.loadPreset(preset)
             }
         }
-        if (assigned == null && correction != null) {
-            RowDivider()
-            AssignRow(
-                title = stringResource(R.string.ui_use_correction, correction.name),
-                detail = stringResource(R.string.ui_assign_correction_detail),
-                action = stringResource(R.string.ui_use_short),
-                recommended = true,
-            ) {
-                assign(outputKey, correction.id)
-                Repo.loadPreset(correction)
-            }
-        }
         if (supportsModes) {
             RowDivider()
             SettingBlock(header = true) {
@@ -3657,10 +3657,6 @@ private fun OutputSection(state: AppState, outputKey: String, outputLabel: Strin
     }
 }
 
-/**
- * A way to change the assigned preset, as a row like the tab's others: what it is, a word on it beneath, and a button
- * that says what tapping does. Lit text alone didn't look like something to tap (tester feedback).
- */
 /** Every preset, the user's own first with starred ones at the top, then the built-in ones, to assign to an output. */
 @Composable
 private fun AssignPresetDialog(
@@ -3730,45 +3726,6 @@ private fun AssignChoice(preset: Preset, inUse: Boolean, assigned: Boolean, onCl
 }
 
 @Composable
-private fun AssignRow(
-    title: String,
-    detail: String,
-    action: String,
-    enabled: Boolean = true,
-    /** Filled rather than tonal, for the choice made for this model. */
-    recommended: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
-            .insetPress(press)
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) Palette.Text else Palette.TextDim.copy(alpha = 0.6f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
-        }
-        if (recommended) {
-            Button(onClick = onClick, enabled = enabled) { Text(action, maxLines = 1) }
-        } else {
-            FilledTonalButton(onClick = onClick, enabled = enabled) { Text(action, maxLines = 1) }
-        }
-    }
-}
-
-@Composable
 fun segmentColors() = SegmentedButtonDefaults.colors(
     // Quiet, as the sliding toggles are: a faint tint and lit words on the choice, an outline on the rest (user decision).
     activeContainerColor = Palette.LitFill.copy(alpha = QUIET_TINT),
@@ -3783,16 +3740,15 @@ fun segmentColors() = SegmentedButtonDefaults.colors(
 private fun PresetListSection(state: AppState) {
     val snackbar = LocalSnackbar.current
     val scope = LocalSnackScope.current
-    val connected = rememberConnectedOutputNames()
     val editedIds by Repo.editedIds.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val allFolders = PresetOrganiser.folders(state.presets)
     fun shown(presets: List<Preset>) = presets.filter { PresetOrganiser.matches(it, query) }
-    val (headphones, general) = shown(BuiltIns.availableFor(connected)).partition(BuiltIns::isForSpecificHeadphones)
+    val general = shown(BuiltIns.all)
     val own = shown(state.presets)
 
     // Only worth the space once there's a list to search.
-    if (state.presets.size + general.size + headphones.size > SEARCH_FROM_PRESETS || query.isNotEmpty()) {
+    if (state.presets.size + general.size > SEARCH_FROM_PRESETS || query.isNotEmpty()) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -3852,9 +3808,8 @@ private fun PresetListSection(state: AppState) {
     PresetOrganiser.folders(own).forEach { folder ->
         Group(folder, own.filter { it.folder == folder }, deletable = true)
     }
-    Group(stringResource(R.string.ui_liberty_4_nc_correction), headphones, deletable = false, tip = if (state.presets.isEmpty()) Help.favorites else null)
-    Group(stringResource(R.string.ui_general), general, deletable = false)
-    if (query.isNotBlank() && own.isEmpty() && headphones.isEmpty() && general.isEmpty()) {
+    Group(stringResource(R.string.ui_general), general, deletable = false, tip = if (state.presets.isEmpty()) Help.favorites else null)
+    if (query.isNotBlank() && own.isEmpty() && general.isEmpty()) {
         Text(stringResource(R.string.ui_no_presets_match_that), style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
     }
 }

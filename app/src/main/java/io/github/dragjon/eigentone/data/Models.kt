@@ -532,6 +532,37 @@ data class AppState(
                 state.copy(current = merged(state.current), presets = state.presets.map(::merged))
             }
             .withStudioCachesNamed()
+            .withRetiredBuiltInsKept()
+    }
+
+    /**
+     * A setup that still uses a built-in that's been retired, in use, assigned to an output or app, or starred, gets it
+     * as a preset of its own with the same name, filters and target, so nobody's sound changes. Edits in progress stay
+     * edits of that preset. Run on every load, and after a restore, since older backups can name them too.
+     */
+    fun withRetiredBuiltInsKept(): AppState {
+        val retired = BuiltIns.retired.associateBy { it.id }
+        val used = (listOf(current.id) + outputProfiles.values + appProfiles.values + favorites).filter { it in retired }.toSet()
+        if (used.isEmpty()) return this
+        fun kept(id: String) = if (id in retired) BuiltIns.keptId(id) else id
+        val added = used.mapNotNull { id ->
+            val original = retired.getValue(id)
+            if (presets.any { it.id == BuiltIns.keptId(id) }) {
+                null
+            } else {
+                original.copy(
+                    id = BuiltIns.keptId(id),
+                    tone = original.tone.copy(correctionInfo = original.tone.correctionInfo ?: BuiltIns.correctionInfo(id)),
+                )
+            }
+        }
+        return copy(
+            presets = presets + added,
+            current = if (current.id in retired) current.copy(id = kept(current.id)) else current,
+            outputProfiles = outputProfiles.mapValues { kept(it.value) },
+            appProfiles = appProfiles.mapValues { kept(it.value) },
+            favorites = favorites.map(::kept).toSet(),
+        )
     }
 
     /** Presets pointed at a designed room's cached file, which the library once listed, get the room itself. */
@@ -767,24 +798,17 @@ object BuiltIns {
         else -> null
     }
 
-    /** Finds a correction preset for a connected output, matched on its name. */
-    fun correctionFor(outputKey: String): Preset? =
-        if (outputKey.contains("Liberty 4 NC", ignoreCase = true)) liberty4Nc else null
-
-    fun isForSpecificHeadphones(preset: Preset): Boolean = preset.id.startsWith("builtin:liberty")
-
     /**
-     * The built-ins worth offering given what's connected. Corrections only suit their own headphones,
-     * so they're left out otherwise. They still exist, so an output assigned to one keeps working.
+     * Corrections for one model of earbuds, once built in and no longer offered, as finding a correction covers every
+     * model the same way (user decision). Kept only so that a setup still using one is given it as a preset of its own.
      */
-    fun availableFor(connectedNames: List<String>): List<Preset> =
-        if (connectedNames.any { correctionFor(it) != null }) all else all.filterNot(::isForSpecificHeadphones)
+    val retired = listOf(liberty4Nc, liberty4NcBass, liberty4NcRtings)
+
+    /** The preset of the user's own that a retired built-in becomes, the same each time so a later restore matches it. */
+    fun keptId(retiredId: String) = "user:" + retiredId.replace(':', '-')
 
     val all = listOf(
         flat,
-        liberty4Nc,
-        liberty4NcBass,
-        liberty4NcRtings,
         Preset(
             "builtin:warm", "Warm bass", 0.0,
             listOf(

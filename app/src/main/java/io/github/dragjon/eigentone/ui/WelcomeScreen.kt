@@ -647,14 +647,12 @@ private fun BackgroundUse() {
 @Composable
 private fun YourHeadphones(state: AppState) {
     val output by Repo.output.collectAsStateWithLifecycle()
-    // Read directly, because the service's output isn't known while Eigentone is off.
-    val builtIn = rememberConnectedOutputNames().firstNotNullOfOrNull(BuiltIns::correctionFor)
     var finding by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf(false) }
     val corrected = state.current.filters.any { it.gainDb != 0.0 } || state.current.tone.importedCurve.isNotEmpty()
 
     Heading(stringResource(R.string.welcome_headphones_title), stringResource(R.string.welcome_headphones_body))
-    if (!Profiles.supportsModes(output.key) && builtIn == null) {
+    if (!Profiles.supportsModes(output.key)) {
         Note(stringResource(R.string.welcome_headphones_none, output.label))
         return
     }
@@ -665,14 +663,6 @@ private fun YourHeadphones(state: AppState) {
             Text(stringResource(R.string.welcome_headphones_tune))
         }
         Text(stringResource(R.string.welcome_headphones_tune_note), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
-    } else if (builtIn != null) {
-        Button(
-            onClick = {
-                Repo.assignToOutput(output.key, builtIn.id)
-                Repo.loadPreset(builtIn)
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) { Text(stringResource(R.string.ui_use_correction, builtIn.name)) }
     } else {
         Button(onClick = { finding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Text(stringResource(R.string.welcome_headphones_find))

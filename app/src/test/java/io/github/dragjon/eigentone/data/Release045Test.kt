@@ -101,8 +101,11 @@ class Release045Test {
         assertEquals(700, drawerHeightPx(100f, 700, toggle, 10f))
         assertEquals(1000, drawerHeightPx(100f, 1000, toggle, 10f))
         assertEquals(780, drawerHeightPx(100f, 780, toggle, 10f))
-        // Stopping just short of its top, within the margin, would look like a near miss, so it covers it too.
-        assertTrue(drawerHeightPx(100f, 795, toggle, 10f) > 940)
+        // Ending above its middle, or just short of its top, it keeps its own height rather than leaving an empty band.
+        assertEquals(795, drawerHeightPx(100f, 795, toggle, 10f))
+        assertEquals(820, drawerHeightPx(100f, 820, toggle, 10f))
+        // From its middle down, it covers the rest.
+        assertEquals(1050 - 100, drawerHeightPx(100f, 870, toggle, 10f))
         assertEquals(500, drawerHeightPx(100f, 500, null, 10f))
     }
 }

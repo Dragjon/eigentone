@@ -10,7 +10,7 @@ import org.junit.Test
 import kotlin.math.abs
 
 class NewFeaturesTest {
-    private val libertyBass = BuiltIns.all.first { it.id == "builtin:liberty4nc-bass" }
+    private val libertyBass = BuiltIns.retired.first { it.id == "builtin:liberty4nc-bass" }
 
     @Test
     fun correctionStrengthScalesOnlyThePresetsOwnFilters() {

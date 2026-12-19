@@ -138,7 +138,6 @@ private fun CorrectionPrompt(output: OutputInfo) {
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var searching by remember { mutableStateOf(false) }
-    val builtIn = BuiltIns.correctionFor(output.key)
 
     fun useCorrection() {
         busy = true
@@ -174,14 +173,7 @@ private fun CorrectionPrompt(output: OutputInfo) {
     ) {
         Button(
             enabled = !busy,
-            onClick = {
-                if (builtIn != null) {
-                    Repo.loadPreset(builtIn)
-                    Repo.assignToOutput(output.key, builtIn.id)
-                } else {
-                    useCorrection()
-                }
-            },
+            onClick = ::useCorrection,
         ) { Text(if (busy) stringResource(R.string.ui_looking) else stringResource(R.string.ui_find_a_correction)) }
         TextButton(enabled = !busy, onClick = { Repo.dismissPrompt(correctionPrompt(output.key)) }) { Text(stringResource(R.string.ui_not_now)) }
     }
