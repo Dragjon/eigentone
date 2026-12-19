@@ -26,17 +26,20 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 
 Also new:
 
-- **Safe volume measures the music without the analyser.** A switch under the graph draws the level as music plays, so the graph works with the spectrum off.
-- **Night mode, the leveller, the compressor, Bass character and dynamic filters follow your preamp.** They used to treat a preset turned down by its preamp as quieter music, so night mode made music louder and the compressor eased off as automatic headroom grew.
-- **The harshness and boom tamers work alongside the compressor**, tightening its band by their amount instead of doing nothing below about half.
-- **The preamp says when headroom holds it.** Automatic headroom keeps the level low enough that boosts don't clip, and the preamp now says what it's held at.
+- **Safe volume measures the music without the analyser.** A switch under the graph draws the level as music plays, so the graph is no longer empty with the spectrum off.
+- **The preamp says when headroom holds it.** Automatic headroom keeps the level low enough that boosts don't clip, so a preamp set above that changes nothing. The preamp now says the level it's held at.
 - **Balance is Eigentone's own**, per device, with no extra access needed.
-- **Help past Android's restricted setting.** When Eigentone was installed from a file, Android blocks access to what's playing until you allow it. Eigentone now shows the two steps, with Xiaomi's App info in mind.
-- **Fixes:**
-  - Settings lost after a call or a change of output on some phones are now applied by setting the effect up again, and the debug log shows each output's format (issue #5).
-  - The phone's own surround went silent on Android 14 when turned on after Eigentone's EQ. Eigentone's effect now moves in front of it.
-  - The graphic EQ's first and last faders show their whole halo when selected.
-  - Safe volume's ring takes the graph's colour in both themes.
+- **Help past Android's restricted setting.** When Eigentone was installed from a file, Android blocks access to what's playing until you allow it, and its own message doesn't say how. Eigentone now shows the two steps, with Xiaomi's App info in mind.
+
+**Fixes:**
+
+- **Effects lost after a call or a change of output** on some phones, such as a Galaxy Fold8 with one pair of headphones and not another. Eigentone now sets the effect up again when the output changes, and the debug log shows each output's format (issue #5).
+- **Night mode made music louder** on presets turned down by their preamp, by about 4.5 dB at full. It now lifts quiet parts and holds loud ones without changing the overall level.
+- **The compressor, the leveller, Bass character and dynamic filters eased off** as the preamp or automatic headroom turned the music down, so adding a boost to the EQ quietly changed how hard they worked. Their thresholds now follow the preamp, and Sustain no longer makes a quieter preset louder.
+- **The boom and harshness tamers did nothing** below about half beside the compressor, as the stronger of the two won. They now tighten the compressor's band by their amount, and follow the preamp.
+- **The phone's own surround went silent** on Android 14 when turned on after Eigentone's EQ. Eigentone's effect now moves in front of it, so both play.
+- **The graphic EQ's first and last faders** cut off half their halo when selected.
+- **Safe volume's ring** was stark black on the light theme and white on the dark one. It now takes the graph's colour.
 
 ## 0.45.0
 
