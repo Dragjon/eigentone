@@ -148,7 +148,7 @@ Tap any entry to hear it straight away. Recorded entries show who recorded them 
 
 #### Load a WAV file
 
-**Load a WAV file…** uses an impulse response of your own. Up to 2 seconds of it is used.
+**Load a WAV file…** uses an impulse response of your own. Up to 4 seconds of it is used.
 
 - Mono and stereo files work.
 - So do 4-channel true stereo files, and HeSuVi's 14-channel files, of which the front pair of speakers is used.
