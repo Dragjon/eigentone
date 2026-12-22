@@ -17,6 +17,7 @@ What was looked up, measured and tried while building Eigentone, so none of it h
 | [Listening tests](listening-tests.md) | What people prefer, how many answers a test needs, and how Refine and Find my sound do on simulated listeners |
 | [Hearing check and room measurement](hearing-check-and-room-measurement.md) | Thresholds, test tones, microphones, and target curves for rooms and cars |
 | [Impulse responses](impulse-responses.md) | Every set considered for Studio, with its licence, and how blending is levelled |
+| [Warmth](warmth.md) | Added harmonics, as valve amplifiers make: what other apps do, whether people prefer it, and why it was tried and dropped |
 | [Interface](interface.md) | Colour, the Safe volume graph, moving flow lines, wording, and what works in a GitHub README |
 | [Phone findings](phone-findings.md) | What was measured or seen on real phones, and how to test on one |
 | [December 2026 review](review-2026-12.md) | What a full read of the code found, what was fixed, and what was left alone |
