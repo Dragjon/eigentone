@@ -100,7 +100,7 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     }
 
     fun finishComparing() {
-        val result = refiner.result()
+        val result = Refiner.levelled(start, refiner.result())
         step = if (result.all { it == 0.0 }) {
             restore()
             RefineStep.NOTHING
@@ -224,7 +224,7 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
             }
 
             RefineStep.FINAL -> {
-                val result = remember { refiner.result() }
+                val result = remember { Refiner.levelled(start, refiner.result()) }
                 // Which side is the refined one is decided once, at random, and never shown.
                 val refinedIsA = remember { Random.nextBoolean() }
                 var side by remember { mutableStateOf(Choice.A) }
@@ -307,7 +307,7 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                 title = stringResource(R.string.ui_refine_applied),
                 body = stringResource(R.string.ui_refine_applied_body, start.name),
                 refiner = refiner,
-                change = refiner.result(),
+                change = Refiner.levelled(start, refiner.result()),
                 onDone = onClose,
             )
         }

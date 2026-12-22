@@ -51,6 +51,7 @@ Refine, as the average distance from what the listener wanted. Doing nothing is 
 - Before the change to a few shapes in place of ten octaves, a realistic taste got 0.80 to 1.01 dB, where doing nothing was 1.11.
 - A guesser still ends up with a curve of 1.1 to 1.6 dB. The last blind comparison is the guard, and a guesser passes it 40 to 50% of the time.
 - Longer sessions and other step sizes gained almost nothing.
+- Both versions play equally loud, so answers say nothing about overall level, yet results drifted up or down as a whole: by more than 1 dB in 27 of 120 sessions, 2.6 dB at most, and about 4 dB in one real session. The drift is now taken off the result. Leaving level out of the model as well asked slightly fewer questions, but was no more accurate.
 
 Find my sound went from 1.45 to 1.20 dB when answers could land between 0 and 4 dB.
 

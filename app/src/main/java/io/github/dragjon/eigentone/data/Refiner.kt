@@ -415,6 +415,20 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
         private const val SHAPED_TREBLE_DB = 2.5
         private const val SHAPED_MIDDLE_DB = 1.5
 
+        /**
+         * [change] moved up or down as a whole so [start] sounds as loud with it as without. Both versions of every
+         * pair play equally loud, so answers say nothing about overall level, but the result could still come out
+         * about 4 dB lower or higher all over: more lower mids was drawn as nearly the same curve, lower down, and
+         * saved a little quieter (user report). Leaving level out of the model itself was no more accurate on simulated
+         * listeners, so it's taken off here.
+         */
+        fun levelled(start: Preset, change: List<Double>): List<Double> {
+            fun loudness(tone: Tone) = Processing.estimatedLoudnessDb(Processing.presetFilters(start.copy(tone = tone)), 0.0)
+            val rise = loudness(apply(start.tone, change)) - loudness(start.tone)
+            // To the tenth, so its shape stays exactly what was compared.
+            return change.map { GraphicEq.snapFine(it - rise) + 0.0 }
+        }
+
         /** Puts a change at [FREQS] onto the faders, keeping any finer detail they hold in step. */
         fun apply(tone: Tone, change: List<Double>): Tone {
             if (change.all { it == 0.0 }) return tone
