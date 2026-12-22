@@ -17,13 +17,6 @@
 </p>
 
 <p align="center">
-  <img alt="No root needed" src="https://img.shields.io/badge/root-not%20needed-EEEEEA">
-  <img alt="No ads or tracking" src="https://img.shields.io/badge/ads%20%26%20tracking-none-EEEEEA">
-  <img alt="AutoEq profiles" src="https://img.shields.io/badge/AutoEq-supported-1A73E8">
-  <img alt="Kotlin and Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white">
-</p>
-
-<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots-dark.webp">
     <img src="docs/images/screenshots-light.webp" width="100%" alt="Eight screenshots of Eigentone: the graphic EQ over the live spectrum, the parametric EQ, the 350-shape library, crossfeed, mono and Studio on the Effects tab, the Presets tab, headphone correction on the Earbuds tab, the strip's drawer with volume in 1% steps and each effect, and Settings">
