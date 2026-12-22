@@ -77,6 +77,7 @@ fun CompareScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     val second = find(secondId)
     val comparison = if (first != null && second != null) AbComparison(first, second, blind, flipped, before.current) else null
 
+    KeepSavedSound(before)
     DisposableEffect(Unit) {
         Repo.comparing.value = true
         onDispose {
@@ -92,6 +93,8 @@ fun CompareScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     }
 
     fun cancel() {
+        // Comparing turned it on, so leaving with nothing changed turns it off again.
+        if (!before.enabled) onSetEnabled(false)
         onClose()
     }
 
@@ -99,7 +102,9 @@ fun CompareScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     fun use(preset: Preset) {
         finished = true
         Repo.update { it.copy(current = before.current, bypass = before.bypass) }
-        if (preset != before.current) {
+        if (preset == before.current) {
+            if (!before.enabled) onSetEnabled(false)
+        } else {
             Repo.loadPreset(preset)
             // What was heard is what's kept, even when that preset also has edits waiting from earlier.
             if (Repo.state.value.current != preset) {

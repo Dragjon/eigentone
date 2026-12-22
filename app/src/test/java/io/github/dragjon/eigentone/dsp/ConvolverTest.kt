@@ -89,9 +89,23 @@ class StudioStreamTest {
         return out
     }
 
+    /** Started from the sound the stage has been holding back, the plain sound carries on with nothing skipped. */
+    @Test
+    fun primedItCarriesOnFromTheHeldBackSound() {
+        val s = StudioStream(arrayOf(floatArrayOf(0.5f), null, null, floatArrayOf(0.5f)), block = 8, threaded = false, head = 4)
+        s.mix = 0f
+        s.prime(floatArrayOf(1f, 2f, 3f, 4f), floatArrayOf(-1f, -2f, -3f, -4f))
+        val input = FloatArray(16) { i -> if (i % 2 == 0) 5f + i / 2 else -(5f + i / 2) }
+        s.process(input, input.size)
+        for (t in 0 until 8) {
+            assertEquals(1f + t, input[t * 2], 1e-4f)
+            assertEquals(-(1f + t), input[t * 2 + 1], 1e-4f)
+        }
+    }
+
     @Test
     fun dryAtNoMixIsTheInputAHeadBlockLate() {
-        val s = StudioStream(arrayOf(floatArrayOf(0.5f), null, null, floatArrayOf(0.5f)), block = 8, threaded = false, head = 4)
+        val s = StudioStream(arrayOf(floatArrayOf(0.5f), null, null, floatArrayOf(0.5f)), block = 8, threaded = false, head = 4, fadeIn = false)
         s.mix = 0f
         val input = FloatArray(64) { it.toFloat() }
         val buf = run(s, input, listOf(6, 10, 2, 46))
@@ -109,7 +123,7 @@ class StudioStreamTest {
         val input = FloatArray(1200) { rnd.nextFloat() - 0.5f }
         val want = direct(paths, input)
         for (threaded in listOf(false, true)) {
-            val s = StudioStream(paths, block = 16, threaded = threaded, head = 4)
+            val s = StudioStream(paths, block = 16, threaded = threaded, head = 4, fadeIn = false)
             s.mix = 1f
             val got = run(s, input, listOf(24, 6, 30, 2))
             s.close()

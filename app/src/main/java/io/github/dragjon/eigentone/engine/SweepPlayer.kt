@@ -21,8 +21,15 @@ class SweepPlayer(context: Context) {
     @Volatile private var focusLost = false
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { change -> focusLost = change < 0 }
+        .setOnAudioFocusChangeListener { change ->
+            focusLost = change < 0
+            // Lost for good, as when a music app starts, so it won't come back by itself and the screen should say so.
+            if (change == AudioManager.AUDIOFOCUS_LOSS) onLost?.invoke()
+        }
         .build()
+
+    /** Called when another app takes the audio for good, on the main thread. */
+    var onLost: (() -> Unit)? = null
 
     @Volatile var hz = Sweep.hzAt(0.0)
     @Volatile var levelDb = Sweep.DEFAULT_LEVEL_DB
@@ -52,7 +59,10 @@ class SweepPlayer(context: Context) {
             return false
         }
         focusLost = false
-        audio.requestAudioFocus(focus)
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            track.release()
+            return false
+        }
         sounding = true
         thread = Thread({ run(track) }, "SweepTone").also { it.start() }
         return true

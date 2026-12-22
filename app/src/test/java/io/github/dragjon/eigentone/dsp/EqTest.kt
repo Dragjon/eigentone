@@ -5,6 +5,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
+import kotlin.math.pow
+import kotlin.math.log10
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -77,32 +80,88 @@ class EqTest {
         assertEquals(CurveMapper.HIGH_EDGE, mapper.cutoffs.last().toDouble(), 1.0)
     }
 
-    /** How closely the sampled bands follow the true curve, away from the steep extremes. */
-    private fun worstError(bandCount: Int, filters: List<Filter>): Double {
-        val mapper = CurveMapper(bandCount)
-        val gains = mapper.gains(filters)
-        var worst = 0.0
-        for (i in 0..2000) {
-            val freq = Eq.logFreq(i / 2000.0)
-            val band = mapper.cutoffs.indexOfFirst { freq <= it }
-            worst = max(worst, abs(gains[band] - Eq.curveDb(filters, freq)))
+    /**
+     * What Android's EQ really plays with these bands, at each frequency: each bin takes the gain of the band it falls
+     * in, and is heard over its neighbours. Written from Android's source rather than from the mapper, so the two check
+     * each other, and it matched a full run of sines through the same blocks to 0.003 dB.
+     */
+    private fun played(cutoffs: FloatArray, gains: FloatArray, lowLatency: Boolean, rate: Double, freqs: List<Double>): List<Double> {
+        val block = if (lowLatency) 512 else 1024
+        val bins = DoubleArray(block / 2 + 1)
+        var start = 0
+        for (i in cutoffs.indices) {
+            val stop = (0.5 + cutoffs[i] * block / rate).toInt().coerceAtMost(block / 2)
+            for (k in start..stop) bins[k] = 10.0.pow(gains[i] / 20.0)
+            start = max(start, stop + 1)
         }
-        return worst
+        return freqs.map { freq ->
+            val at = freq * block / rate
+            var sum = 0.0
+            var weight = 0.0
+            for (k in bins.indices) {
+                val w = CurveMapper.leak(at - k) + if (k > 0) CurveMapper.leak(at + k) else 0.0
+                sum += w * bins[k]
+                weight += w
+            }
+            20 * log10(sum / weight)
+        }
     }
+
+    private fun worstError(mapper: CurveMapper, filters: List<Filter>, lowLatency: Boolean = false, rate: Double = 48_000.0): Double {
+        val freqs = List(400) { 20.0 * 900.0.pow(it / 399.0) }
+        return played(mapper.cutoffs, mapper.gains(filters), lowLatency, rate, freqs)
+            .zip(freqs) { heard, freq -> abs(heard - Eq.curveDb(filters, freq)) }.max()
+    }
+
+    private val typical = listOf(
+        Filter(1, FilterType.LOW_SHELF, 105.0, 5.0, 0.7),
+        bell(250.0, -3.0, 1.2).copy(id = 2),
+        bell(3000.0, 4.0, 2.0).copy(id = 3),
+        Filter(4, FilterType.HIGH_SHELF, 9000.0, -2.5, 0.7),
+    )
 
     @Test
     fun bandCountsTrackTypicalCurvesClosely() {
-        val typical = listOf(
-            Filter(1, FilterType.LOW_SHELF, 105.0, 5.0, 0.7),
-            bell(250.0, -3.0, 1.2).copy(id = 2),
-            bell(3000.0, 4.0, 2.0).copy(id = 3),
-            Filter(4, FilterType.HIGH_SHELF, 9000.0, -2.5, 0.7),
+        val errors = listOf(16, 32, 64, 128, 256).associateWith { worstError(CurveMapper(it), typical) }
+        println("worst played error dB: $errors")
+        assertTrue("128 bands: ${errors[128]}", errors.getValue(128) < 0.4)
+        assertTrue("64 bands: ${errors[64]}", errors.getValue(64) < 0.7)
+    }
+
+    /** Each band used to take the curve at its own centre, which played the bass half a bin low. */
+    @Test
+    fun bassPlaysWhereTheCurvePutsIt() {
+        val curves = mapOf(
+            "shelf" to listOf(Filter(1, FilterType.LOW_SHELF, 105.0, 6.0, 0.7)),
+            "bell 100" to listOf(bell(100.0, -5.0, 1.4)),
+            "bell 200" to listOf(bell(200.0, -4.0, 1.0)),
         )
-        val errors = listOf(16, 32, 64, 128, 256).associateWith { worstError(it, typical) }
-        println("worst band error dB: $errors")
-        // Worst case is at a band edge on the steepest slope, and halves as bands double.
-        assertTrue("128 bands: ${errors[128]}", errors.getValue(128) < 0.3)
-        assertTrue("64 bands: ${errors[64]}", errors.getValue(64) < 0.6)
+        for (lowLatency in listOf(false, true)) for (rate in listOf(48_000.0, 44_100.0)) for ((name, filters) in curves) {
+            val mapper = CurveMapper(128, lowLatency)
+            val centres = FloatArray(128) { i ->
+                val low = if (i == 0) 20.0 else mapper.cutoffs[i - 1].toDouble()
+                Eq.curveDb(filters, sqrt(low * mapper.cutoffs[i])).toFloat()
+            }
+            val freqs = List(200) { 20.0 * 25.0.pow(it / 199.0) }
+            val before = played(mapper.cutoffs, centres, lowLatency, rate, freqs).zip(freqs) { h, f -> abs(h - Eq.curveDb(filters, f)) }.max()
+            val now = worstError(mapper, filters, lowLatency, rate)
+            println("$name low latency $lowLatency at $rate: was $before dB, now $now dB")
+            assertTrue("$name, low latency $lowLatency, $rate: was $before, now $now", now < before * 0.6)
+            if (!lowLatency && rate == 48_000.0) assertTrue("$name: $now", now < 0.6)
+        }
+    }
+
+    @Test
+    fun flatStaysFlatAndBoostsKeepTheirHeadroom() {
+        for (lowLatency in listOf(false, true)) {
+            val mapper = CurveMapper(128, lowLatency)
+            assertTrue(mapper.gains(emptyList()).all { abs(it) < 1e-6 })
+            for (filters in listOf(typical, listOf(bell(60.0, 6.0, 4.0)), listOf(bell(60.0, 12.0, 1.0)), listOf(bell(150.0, 12.0, 8.0)))) {
+                val freqs = List(400) { 20.0 * 900.0.pow(it / 399.0) }
+                val loudest = played(mapper.cutoffs, mapper.gains(filters), lowLatency, 48_000.0, freqs).max()
+                assertTrue("$filters: $loudest", loudest < Eq.peakDb(filters) + 0.3)
+            }
+        }
     }
 
     @Test

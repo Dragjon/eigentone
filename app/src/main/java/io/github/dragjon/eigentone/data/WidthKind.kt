@@ -32,6 +32,13 @@ fun AppState.widthChoice(kind: WidthKind): String = if (kind == unchosenWidth) "
 /** Whether the phone's virtual surround carries the Space slider. */
 val AppState.phoneSurround: Boolean get() = widthKind == WidthKind.PHONE
 
+/**
+ * Whether the current preset or any saved one uses the phone's surround. Each is asked for its own kind of width: going
+ * by the current preset's, none seemed to while Flat was on.
+ */
+val AppState.anyPhoneSurround: Boolean
+    get() = (listOf(current) + presets).any { it.tone.surround > 0.0 && copy(current = it).phoneSurround }
+
 /** The same sound with the EQ's width in place of the phone's surround, for a phone that refuses it. */
 fun AppState.withoutPhoneSurround(): AppState =
     copy(useSystemSurround = false, current = current.copy(tone = current.tone.copy(width = WidthKind.GENTLE.name)))

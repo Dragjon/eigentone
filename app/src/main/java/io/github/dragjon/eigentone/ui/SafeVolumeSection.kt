@@ -1,6 +1,5 @@
 package io.github.dragjon.eigentone.ui
 
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
@@ -57,7 +57,18 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun SafeVolumeSection(state: AppState) {
-    val attenuation by Repo.attenuationDb.collectAsStateWithLifecycle()
+    val followed by Repo.attenuationDb.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Only the service follows the volume, so with Eigentone off this stayed at whatever it last was, or at full. It's
+    // read here then.
+    val read by androidx.compose.runtime.produceState<Double?>(null, state.enabled) {
+        value = null
+        while (!state.enabled) {
+            value = io.github.dragjon.eigentone.engine.AudioService.plainAttenuationDb(context)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val attenuation = if (state.enabled) followed else read ?: followed
     val night by Repo.scheduledNight.collectAsStateWithLifecycle()
     val output by Repo.output.collectAsStateWithLifecycle()
     // The sound as the engine plays it, without the fine volume step, which the phone's volume already includes.
@@ -73,7 +84,6 @@ fun SafeVolumeSection(state: AppState) {
     val flat = remember { SafeVolume.bands() }
     val soundDb = (if (state.enabled) SafeVolume.soundDb(bands) + SafeVolume.postGainDb(state) else 0.0)
     // How loud these headphones get at full volume: per model for wired ones where open data has it (user request).
-    val context = androidx.compose.ui.platform.LocalContext.current
     val models = remember { HeadphoneData.models(context) }
     val autoVolts = remember { HeadphoneLevels.defaultVolts(HeadphoneData.country(context)) }
     val wired = output.key.startsWith("Wired:") || output.key.startsWith("USB:")
@@ -83,7 +93,9 @@ fun SafeVolumeSection(state: AppState) {
     val reference = remember(wired, choice, names, models, volts) { HeadphoneLevels.reference(wired, choice, names, models, volts) }
     val trim = state.headphoneTrims[output.key] ?: 0.0
     val level = SafeVolume.levelDb(reference.fullDba + trim, attenuation, soundDb)
-    val zone = SafeVolume.zone(level)
+    // A child's ears are allowed less (WHO-ITU H.870's mode for children).
+    val safeDba = if (reference.source == HeadphoneLevels.Source.KIDS) SafeVolume.KIDS_SAFE_DBA else SafeVolume.SAFE_DBA
+    val zone = SafeVolume.zone(level, safeDba)
     val loud = zone == SafeVolume.Zone.LOUD
     val readout = stringResource(R.string.ui_safe_level, level.roundToInt())
 
@@ -95,12 +107,12 @@ fun SafeVolumeSection(state: AppState) {
                 SettingLabel(stringResource(R.string.ui_safe_listening_level), Help.safeVolume, Modifier.weight(1f))
                 Text(readout, style = Readout, color = if (loud) Palette.Danger else Palette.Text)
             }
-            LiveSafeGraph(level, state.analyser || state.measureLevel, readout) {
+            LiveSafeGraph(level, safeDba, state.measureLevel, readout) {
             Text(
                 when (zone) {
                     SafeVolume.Zone.SAFE -> stringResource(R.string.ui_safe_zone_safe)
-                    SafeVolume.Zone.CAREFUL -> stringResource(R.string.ui_safe_zone_careful, weekly(SafeVolume.weeklyHours(level)))
-                    SafeVolume.Zone.LOUD -> stringResource(R.string.ui_safe_zone_loud, weekly(SafeVolume.weeklyHours(level)))
+                    SafeVolume.Zone.CAREFUL -> stringResource(R.string.ui_safe_zone_careful, weekly(SafeVolume.weeklyHours(level, safeDba)))
+                    SafeVolume.Zone.LOUD -> stringResource(R.string.ui_safe_zone_loud, weekly(SafeVolume.weeklyHours(level, safeDba)))
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (loud) Palette.Danger else Palette.Text,
@@ -109,13 +121,15 @@ fun SafeVolumeSection(state: AppState) {
             }
         }
         RowDivider()
+        // The one way to show the music on the graph. The analyser no longer turns it on as well, and the graph has no
+        // second Turn on of its own (user decision).
         val measure = rememberMeasureSwitch()
         SwitchSetting(
             stringResource(R.string.ui_safe_measure),
             Help.safeMeasure,
-            checked = state.measureLevel || state.analyser,
-            detail = stringResource(if (state.analyser) R.string.ui_safe_measure_by_analyser else R.string.ui_safe_measure_detail),
-        ) { on -> if (!state.analyser) measure(on) }
+            checked = state.measureLevel,
+            detail = stringResource(R.string.ui_safe_measure_detail),
+        ) { on -> measure(on) }
         RowDivider()
         // How it's worked out stays with the level it explains, folded away so the level and the graph lead the tab
         // (user decision). It folds on the sections' own time and curve, and its rows slide under the edge as it
@@ -216,27 +230,35 @@ private fun FoldRow(open: Boolean, onClick: () -> Unit) {
  * so nothing here is made up (the True Reading Rule). It's recorded app-wide, so it carries on behind other tabs.
  */
 @Composable
-private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String, verdict: @Composable () -> Unit) {
+private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean, readout: String, verdict: @Composable () -> Unit) {
+    val loudDba = safeDba + SafeVolume.WARN_ABOVE_DB
     val shown = LocalPageShown.current
     val history = Repo.liveLevel
     var nowMs by remember { androidx.compose.runtime.mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
-    val readAt by Repo.liveLevelAt.collectAsStateWithLifecycle()
-    val newest = remember(readAt) { history.shown.lastOrNull() }
+    val readings = Repo.liveLevelAt.collectAsStateWithLifecycle()
+    // Held at the last one seen while the page is out of view. Each new reading otherwise rebuilt the graph and set its
+    // springs going behind another tab, which kept the whole screen drawing (measured on a phone).
+    val seenAt = remember { longArrayOf(0L) }
+    val readAt = if (shown()) readings.value.also { seenAt[0] = it } else seenAt[0]
+    // The analyser reads the level too, but only the switch puts it on this graph (user decision).
+    val newest = remember(readAt, measuring) { if (measuring) history.shown.lastOrNull() else null }
     val recent = newest != null && android.os.SystemClock.uptimeMillis() - newest.atMs <= io.github.dragjon.eigentone.data.LiveLevel.WINDOW_MS
     val playing = newest?.rmsDb != null && android.os.SystemClock.uptimeMillis() - newest.atMs <= io.github.dragjon.eigentone.data.LiveLevel.MAX_GAP_MS
     // Scrolls every frame while anything is still on the graph and the page is in view, so the line glides rather than
     // stepping with each reading, and a pause slides away to the left rather than freezing.
     androidx.compose.runtime.LaunchedEffect(recent) {
         while (recent) {
+            // Out of view it sleeps until the page is back, as asking for a frame draws one.
+            if (!shown()) androidx.compose.runtime.snapshotFlow { shown() }.first { it }
             androidx.compose.runtime.withFrameMillis { }
-            if (shown()) nowMs = android.os.SystemClock.uptimeMillis() else kotlinx.coroutines.delay(250)
+            nowMs = android.os.SystemClock.uptimeMillis()
             val last = history.shown.lastOrNull() ?: break
             if (nowMs - last.atMs > io.github.dragjon.eigentone.data.LiveLevel.WINDOW_MS) break
         }
     }
     // Worked out once a frame, not once a trace.
-    val bands = remember(nowMs) { history.bands() }
-    val average = remember(nowMs) { history.averageDb() }
+    val bands = remember(nowMs, measuring) { if (measuring) history.bands() else emptyList() }
+    val average = remember(nowMs, measuring) { if (measuring) history.averageDb() else null }
     val steady by androidx.compose.animation.core.animateFloatAsState(
         estimate.toFloat(), androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "estimate",
     )
@@ -247,8 +269,9 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
     val danger = Palette.Danger
     // The dot's own colour a shade towards the page, lighter on a light theme and darker on a dark one: white on
     // dark and the text colour on light read as stark rings round it, and the dot's exact colour merged the two into
-    // one mark (user reports). Only the lightness moves, as mixing in the page's colour turned it a dull tan.
-    val ringColour = remember(lit) { shadeTowardsPage(lit, Palette.dark) }
+    // one mark (user reports). The hue stays, as mixing in the page's colour turned it a dull tan.
+    val ringColour = remember(lit, Palette.dark) { shadeTowardsPage(lit, Palette.dark) }
+    val loudRing = remember(danger, Palette.dark) { shadeTowardsPage(danger, Palette.dark) }
     val dim = Palette.TextDim
     val line = Palette.Line
     val measurer = rememberTextMeasurer()
@@ -282,17 +305,19 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
         androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessLow),
         label = "dot",
     )
-    // The ring grows as the sound right now rises above the line, so it beats with the music: the newest reading,
-    // not a figure made up for show (user suggestion). Quick to grow and slower to fall, as a meter's needle moves.
+    // The ring opens as the sound right now rises well above the line, so it beats with the music's real hits: the
+    // newest reading, not a figure made up for show (user suggestion). Quick to open and slower to close, as peak
+    // meters move. Springs, as they carry their speed into the next reading, ten times a second, where a timed
+    // animation set off from still each time.
     val newestDb = newest?.rmsDb
     val lift = if (playing && newestDb != null && avgNow != null && shortNow != null) {
-        (io.github.dragjon.eigentone.data.LiveLevel.atEar(steady.toDouble(), newestDb, avgNow) - shortNow).coerceIn(0.0, RING_MAX_LIFT_DB).toFloat()
+        io.github.dragjon.eigentone.data.LiveLevel.ringShare(io.github.dragjon.eigentone.data.LiveLevel.atEar(steady.toDouble(), newestDb, avgNow) - shortNow)
     } else {
         0f
     }
     val ring = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(lift) {
-        ring.animateTo(lift, androidx.compose.animation.core.tween(if (lift > ring.value) 80 else 450, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        ring.animateTo(lift, androidx.compose.animation.core.spring(stiffness = if (lift > ring.value) androidx.compose.animation.core.Spring.StiffnessMedium else androidx.compose.animation.core.Spring.StiffnessVeryLow))
     }
     val description = if (shortNow != null) stringResource(R.string.ui_safe_graph_live, readout, shortNow.roundToInt()) else readout
     Canvas(
@@ -308,8 +333,8 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
         val w = size.width - labels
         val h = size.height
         fun y(db: Double) = ((1 - ((db - fromDb) / (toDb - fromDb)).coerceIn(0.0, 1.0)) * h).toFloat()
-        val loudY = y(SafeVolume.LOUD_DBA)
-        val safeY = y(SafeVolume.SAFE_DBA)
+        val loudY = y(loudDba)
+        val safeY = y(safeDba)
         val a = appear.value
         // Loud: the warning colour, strongest at the top. Careful: a quiet neutral band, as lit means on.
         drawRect(
@@ -325,14 +350,14 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
         while (db <= toDb) {
             val at = y(db.toDouble())
             val fade = (minOf(at, h - at) / edge).coerceIn(0f, 1f) * a
-            val mark = db.toDouble() == SafeVolume.SAFE_DBA || db.toDouble() == SafeVolume.LOUD_DBA
+            val mark = db.toDouble() == safeDba || db.toDouble() == loudDba
             drawLine(if (mark) dim.copy(alpha = 0.55f * fade) else line.copy(alpha = fade), Offset(0f, at), Offset(w, at), strokeWidth = 1.dp.toPx())
             val text = measurer.measure(db.toString(), labelStyle)
             drawText(text, topLeft = Offset(w + 5.dp.toPx(), at - text.size.height / 2f), alpha = fade)
             db += every
         }
         // 80 and 85 between the 5s on a 10 dB scale still get their lines, as they're what the zones are about.
-        if (every == 10) for (mark in listOf(SafeVolume.LOUD_DBA)) {
+        if (every == 10) for (mark in listOf(loudDba)) {
             val at = y(mark)
             if (at <= 0f || at >= h) continue
             val fade = (minOf(at, h - at) / edge).coerceIn(0f, 1f) * a
@@ -371,7 +396,7 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
             }
         }
         // The line ends short of the scale's numbers, by as much as the ring can grow, so the ring never runs over them.
-        val plotW = w - (RING_MIN_DP + RING_MAX_LIFT_DB.toFloat() * RING_DP_PER_DB + 2f).dp.toPx()
+        val plotW = w - (RING_MIN_DP + RING_GROWS_DP + 2f).dp.toPx()
         fun x(atMs: Long) = plotW * (1f - (nowMs - atMs) / span)
         // A fan chart, as statistics draws a spread over time: nearly all of the level (10 to 90%) lightest, the
         // middle half (25 to 75%) deeper, and the middle as the line, each over the 3 seconds before it (user
@@ -406,12 +431,15 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
         // stands clear of the band behind it. A blue glow round it merged into the band (user feedback).
         nowPoint?.let { p ->
             val c = Offset(x(p.atMs), y(dotDb.toDouble()))
-            val colour = if (dotDb >= SafeVolume.LOUD_DBA) danger else lit
+            val colour = if (dotDb >= loudDba) danger else lit
             // A ring, not a filled glow, so it doesn't merge into the band (user decision), with no outline round the
-            // dot itself.
+            // dot itself. Faint at rest and clearer as it opens. It never fades right out, as a mark that comes and goes
+            // draws the eye more than one that's always there.
+            val open = ring.value.coerceIn(0f, 1f)
             drawCircle(
-                if (dotDb >= SafeVolume.LOUD_DBA) danger else ringColour,
-                (RING_MIN_DP + ring.value * RING_DP_PER_DB).dp.toPx(), c,
+                if (dotDb >= loudDba) loudRing else ringColour,
+                (RING_MIN_DP + open * RING_GROWS_DP).dp.toPx(), c,
+                alpha = RING_REST_ALPHA + (1f - RING_REST_ALPHA) * open,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
             )
             drawCircle(colour, 4.5.dp.toPx(), c)
@@ -421,32 +449,20 @@ private fun LiveSafeGraph(estimate: Double, analyserOn: Boolean, readout: String
     // What the level means first, then how to read the graph.
     verdict()
     val note = when {
-        !analyserOn -> R.string.ui_safe_graph_off
+        !measuring -> R.string.ui_safe_graph_off
         !playing -> R.string.ui_safe_graph_quiet
         else -> null
     }
     if (note != null) {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = Modifier.weight(1f))
-            if (!analyserOn) {
-                val turnOn = rememberMeasureSwitch()
-                androidx.compose.material3.TextButton(onClick = { turnOn(true) }) { Text(stringResource(R.string.ui_safe_graph_turn_on)) }
-            }
-        }
+        Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
     }
 }
 
 /** Turns Safe volume's level meter on or off, asking for the permission Android puts the measurement behind. */
 @Composable
 private fun rememberMeasureSwitch(): (Boolean) -> Unit {
-    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) Repo.update { it.copy(measureLevel = true) } }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    return { on ->
-        val granted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (on && !granted) permission.launch(android.Manifest.permission.RECORD_AUDIO) else Repo.update { it.copy(measureLevel = on) }
-    }
+    val ask = rememberMicRequest { granted -> if (granted) Repo.update { it.copy(measureLevel = true) } }
+    return { on -> if (on) ask() else Repo.update { it.copy(measureLevel = false) } }
 }
 
 /** What each trace is, drawn as it is in the graph. */
@@ -632,21 +648,28 @@ private const val BAND_STEP_FRACTION = 0.02f
 private const val FAN_LAYERS = 7
 private const val FAN_LAYER_ALPHA = 0.06f
 
-/** How far above the line the ring follows the sound, and how much it grows for each dB. */
-/** How far the ring's lightness moves from the dot's towards the page, out of 1. */
-private const val RING_TOWARDS_PAGE = 0.14f
+/** How far the ring's lightness moves from the dot's towards the page, and how much of its strength of colour it keeps. */
+private const val RING_TOWARDS_PAGE = 0.16f
+private const val RING_STRENGTH = 0.85f
 
-/** The same colour, as strong, only lighter on a light page or darker on a dark one. */
-private fun shadeTowardsPage(colour: androidx.compose.ui.graphics.Color, dark: Boolean): androidx.compose.ui.graphics.Color {
-    val hsl = FloatArray(3)
-    androidx.core.graphics.ColorUtils.colorToHSL(colour.toArgb(), hsl)
-    hsl[2] = (hsl[2] + if (dark) -RING_TOWARDS_PAGE else RING_TOWARDS_PAGE).coerceIn(0f, 1f)
-    return androidx.compose.ui.graphics.Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+/**
+ * The same hue, lighter on a light page or darker on a dark one, and a little less vivid, so it backs up the dot rather
+ * than competing with it (user report). Worked out in Oklab, where equal steps look equal. Moving only HSL's lightness
+ * made the ring up to twice as vivid as the dot, most of all blue and purple on a dark page, and pushed amber to orange.
+ */
+internal fun shadeTowardsPage(colour: Color, dark: Boolean): Color {
+    val lab = colour.convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab)
+    return Color(
+        (lab.red + if (dark) -RING_TOWARDS_PAGE else RING_TOWARDS_PAGE).coerceIn(0f, 1f),
+        lab.green * RING_STRENGTH, lab.blue * RING_STRENGTH, 1f,
+        androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab,
+    ).convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.Srgb)
 }
 
-private const val RING_MAX_LIFT_DB = 12.0
-private const val RING_DP_PER_DB = 1.2f
+/** The ring at rest, how much it grows at its largest, and how strong it is at rest. */
 private const val RING_MIN_DP = 8f
+private const val RING_GROWS_DP = 14f
+private const val RING_REST_ALPHA = 0.5f
 
 /** The narrowest the scale gets, and the room kept above and below what's drawn. */
 private const val GRAPH_MIN_SPAN_DB = 20.0

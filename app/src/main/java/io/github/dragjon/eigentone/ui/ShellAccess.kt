@@ -103,8 +103,33 @@ fun ShellAccessSection() {
     }
 }
 
+/**
+ * [detail], ending in [note] when it doesn't already name shell access. A row's open icon goes to Shell access, and
+ * with a line such as the codec playing above it, nothing said why (user report). The icon opens where the detail
+ * says, so the detail always says.
+ */
+@Composable
+fun shellDetail(detail: String, note: Int = R.string.ui_uses_shell): String {
+    if (detail.contains(stringResource(R.string.ui_shell_access), ignoreCase = true)) return detail
+    val end = detail.trimEnd()
+    val stop = if (end.isEmpty() || end.last() in ".!?)") "" else "."
+    return "$end$stop ${stringResource(note)}".trim()
+}
+
 /** Starts waiting for a pairing code, then opens wireless debugging, where the user picks "Pair with code". */
 fun beginShellPairing(context: Context) {
+    // The code is typed into a notification, so without them pairing had nowhere to go and never said why.
+    if (context.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == false) {
+        android.widget.Toast.makeText(context, R.string.ui_shell_needs_notifications, android.widget.Toast.LENGTH_LONG).show()
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return
+    }
     PairingService.start(context)
     openWirelessDebugging(context)
 }

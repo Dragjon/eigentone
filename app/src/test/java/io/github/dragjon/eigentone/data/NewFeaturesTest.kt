@@ -943,7 +943,8 @@ class NewFeaturesTest {
             test.answer(test.levelDb >= -55.0)
             answers++
         }
-        assertTrue("took $answers answers", answers <= 72)
+        // Seven for each ear at each frequency, as every level has to be heard twice.
+        assertTrue("took $answers answers", answers <= 84)
     }
 
     @Test
@@ -963,8 +964,9 @@ class NewFeaturesTest {
             },
         )
         val points = result.shapePoints().associate { it.hz to it.db }
-        assertEquals(6.0, points.getValue(8000.0), 0.0)
-        assertEquals(0.0, points.getValue(1000.0), 0.0)
+        // 20 dB more than at 1 kHz, where a normal ear needs 10 more, so half of what's left over.
+        assertEquals(4.0, points.getValue(8000.0), 0.0)
+        assertTrue(kotlin.math.abs(points.getValue(1000.0)) <= 1.0)
     }
 
     @Test
@@ -1195,8 +1197,10 @@ class NewFeaturesTest {
         test.answer(heard = false)
         assertEquals(3, test.attempt)
 
-        // Two misses in a row after hearing one finishes this frequency, and counting starts again.
-        test.answer(heard = false)
+        // The same level heard twice on the way up finishes this frequency, and counting starts again.
+        test.answer(heard = true)
+        assertEquals(1, test.stepNumber)
+        listOf(false, false, true).forEach(test::answer)
         assertEquals(2, test.stepNumber)
         assertEquals(1, test.attempt)
     }
@@ -1406,81 +1410,111 @@ class NewFeaturesTest {
         assertFalse(bypassed.dynamics.enabled)
     }
 
-    private fun fadeSteps(from: Compressor?, to: Compressor): List<Dynamics.Step> {
+    private fun planOf(compressor: Compressor, tamers: Tamers = Tamers()) = Dynamics.plan(compressor, tamers)
+
+    private fun fadeSteps(from: List<PlannedBand>?, to: List<PlannedBand>): List<Dynamics.Step> {
         val steps = mutableListOf<Dynamics.Step>()
         var sent = from
         do {
             val step = Dynamics.next(sent, to)
             steps += step
-            sent = step.compressor
+            sent = step.bands
             assertTrue("A fade must finish", steps.size < 100)
         } while (!step.done)
         return steps
     }
 
-    @Test
-    fun theCompressorFadesInWithoutALevelJump() {
-        val steps = fadeSteps(Compressor(), loudCompressor)
-        assertTrue(steps.size > 2)
-        assertEquals(loudCompressor, steps.last().compressor)
-        var makeup = 0.0
-        for (step in steps) {
-            assertTrue(step.compressor.enabled)
-            assertTrue(step.compressor.low.makeupDb - makeup <= 1.5001)
-            makeup = step.compressor.low.makeupDb
+    private fun PlannedBand.silent() = !active || (band.ratio < 1.001 && band.makeupDb < 0.001)
+
+    /** No step may jump a band's work, nor move an edge while any band is at work, which Android answers with a click. */
+    private fun assertSmooth(from: List<PlannedBand>, to: List<PlannedBand>) {
+        var before = from
+        for (step in fadeSteps(from, to)) {
+            if (before.map { it.cutoffHz } != step.bands.map { it.cutoffHz }) {
+                assertTrue("edges moved while working", before.all { it.silent() } && step.bands.all { it.silent() })
+            } else {
+                for ((a, b) in before.zip(step.bands)) {
+                    assertTrue(kotlin.math.abs(b.band.makeupDb - a.band.makeupDb) <= 1.5001)
+                    assertTrue(maxOf(b.band.ratio / a.band.ratio, a.band.ratio / b.band.ratio) <= 1.5001)
+                }
+            }
+            before = step.bands
         }
-        // The first step barely compresses at all.
-        assertTrue(steps.first().compressor.low.ratio < 1.6)
+        assertEquals(to, before)
     }
 
     @Test
-    fun theCompressorFadesOutThenSwitchesOff() {
-        val steps = fadeSteps(loudCompressor, Compressor())
-        assertEquals(Compressor(), steps.last().compressor)
-        assertTrue(steps.dropLast(1).all { it.compressor.enabled })
-        assertTrue(steps.dropLast(1).last().compressor.low.makeupDb <= 1.5001)
+    fun theCompressorFadesInAndOutWithoutALevelJump() {
+        val off = planOf(Compressor())
+        val on = planOf(loudCompressor)
+        assertTrue(fadeSteps(off, on).size > 2)
+        assertSmooth(off, on)
+        assertSmooth(on, off)
+    }
+
+    @Test
+    fun presetsWithDifferentCompressorEdgesChangeWithoutAClick() {
+        val leveller = Dynamics.resolve(0.0, 1.0, Compressor())
+        val plans = listOf(
+            planOf(Compressor()),
+            planOf(loudCompressor),
+            planOf(loudCompressor.copy(lowCrossoverHz = 800.0, highCrossoverHz = 1000.0)),
+            planOf(leveller),
+            planOf(leveller, Tamers(boom = 1.0)),
+            planOf(Compressor(), Tamers(harsh = 1.0, boom = 0.5)),
+            planOf(leveller, Tamers(harsh = 0.5, bass = BassCharacter.SUSTAIN, bassAmount = 6.0)),
+            planOf(Compressor(), Tamers(dynamic = listOf(DynamicRange(1, 100.0, 300.0, CompressorBand(ratio = 6.0))))),
+        )
+        for (from in plans) for (to in plans) if (from != to) assertSmooth(from, to)
+    }
+
+    @Test
+    fun aTamerFadesInRatherThanStartingAtOnce() {
+        val steps = fadeSteps(planOf(loudCompressor, Tamers(boom = 0.01)), planOf(loudCompressor, Tamers(boom = 1.0)))
+        assertTrue(steps.size > 1)
     }
 
     @Test
     fun aBandSwitchedOffFadesWhileTheOthersStay() {
-        val target = loudCompressor.copy(mid = loudCompressor.mid.copy(enabled = false))
-        val steps = fadeSteps(loudCompressor, target)
+        val target = planOf(loudCompressor.copy(mid = loudCompressor.mid.copy(enabled = false)))
+        val steps = fadeSteps(planOf(loudCompressor), target)
         assertTrue(steps.size > 1)
-        assertEquals(punchyBand.makeupDb, steps.first().compressor.low.makeupDb, 0.0001)
-        assertTrue(steps.first().compressor.mid.makeupDb < punchyBand.makeupDb)
-        assertEquals(target, steps.last().compressor)
+        assertEquals(punchyBand.makeupDb, steps.first().bands[0].band.makeupDb, 0.0001)
+        assertTrue(steps.first().bands[1].band.makeupDb < punchyBand.makeupDb)
+        assertEquals(target, steps.last().bands)
     }
 
     @Test
     fun smallCompressorChangesGoStraightThrough() {
-        val target = loudCompressor.copy(low = punchyBand.copy(thresholdDb = -22.0))
-        val step = Dynamics.next(loudCompressor, target)
+        val target = planOf(loudCompressor.copy(low = punchyBand.copy(thresholdDb = -22.0)))
+        val step = Dynamics.next(planOf(loudCompressor), target)
         assertTrue(step.done)
-        assertEquals(target, step.compressor)
+        assertEquals(target, step.bands)
     }
 
     @Test
     fun comparisonsAndAFreshStartSkipTheFade() {
-        assertTrue(Dynamics.next(Compressor(), loudCompressor, instant = true).done)
-        assertEquals(loudCompressor, Dynamics.next(null, loudCompressor).compressor)
-        assertTrue(Dynamics.next(loudCompressor, loudCompressor).done)
-    }
-
-    @Test
-    fun crossoversStayInOrderThroughAFade() {
-        val target = loudCompressor.copy(lowCrossoverHz = 800.0, highCrossoverHz = 1000.0)
-        for (start in listOf(loudCompressor.copy(lowCrossoverHz = 40.0, highCrossoverHz = 12000.0), loudCompressor)) {
-            for (step in fadeSteps(start, target)) {
-                assertTrue(step.compressor.lowCrossoverHz < step.compressor.highCrossoverHz)
-            }
-        }
+        val on = planOf(loudCompressor)
+        assertTrue(Dynamics.next(planOf(Compressor()), on, instant = true).done)
+        assertEquals(on, Dynamics.next(null, on).bands)
+        assertTrue(Dynamics.next(on, on).done)
     }
 
     @Test
     fun aNewCompressorTargetContinuesFromWhereTheSoundIs() {
-        val first = Dynamics.next(Compressor(), loudCompressor).compressor
-        val back = Dynamics.next(first, Compressor())
-        assertTrue(back.compressor.low.makeupDb <= first.low.makeupDb)
+        val half = fadeSteps(planOf(Compressor()), planOf(loudCompressor)).let { it[it.size / 2].bands }
+        assertSmooth(half, planOf(Compressor()))
+        assertSmooth(half, planOf(loudCompressor, Tamers(harsh = 1.0)))
+    }
+
+    /** Surround is kept ready while any preset uses it. Judged by Flat's kind of width, a switch from Flat clicked. */
+    @Test
+    fun aPresetsSurroundIsSeenWhileAnotherPresetPlays() {
+        val surround = Preset("user:s", "S", tone = Tone(surround = 0.58, width = WidthKind.PHONE.name))
+        assertTrue(AppState(current = BuiltIns.flat, presets = listOf(surround)).anyPhoneSurround)
+        assertTrue(AppState(current = surround).anyPhoneSurround)
+        val gentle = surround.copy(tone = surround.tone.copy(width = WidthKind.GENTLE.name))
+        assertFalse(AppState(current = BuiltIns.flat, presets = listOf(gentle)).anyPhoneSurround)
     }
 
     @Test
@@ -1527,8 +1561,9 @@ class NewFeaturesTest {
         val steps = mutableListOf<GainRamp.Step>()
         var bands = fromBands
         var input = fromInput
+        val stepDb = GainRamp.stepFor(fromBands, fromBands, fromInput, toBands, toBands, toInput)
         do {
-            val step = GainRamp.next(bands, bands, input, toBands, toBands, toInput)
+            val step = GainRamp.next(bands, bands, input, toBands, toBands, toInput, stepDb = stepDb)
             steps += step
             bands = step.left
             input = step.inputDb
@@ -1539,18 +1574,19 @@ class NewFeaturesTest {
 
     @Test
     fun smallChangesGoStraightThrough() {
-        val step = GainRamp.next(floats(1f, 2f), floats(1f, 2f), -3f, floats(3f, 2f), floats(3f, 2f), -3.5f)
+        val step = GainRamp.next(floats(1f, 2f), floats(1f, 2f), -3f, floats(2.5f, 2f), floats(2.5f, 2f), -3.5f)
         assertTrue(step.done)
-        assertEquals(3f, step.left[0], 0f)
+        assertEquals(2.5f, step.left[0], 0f)
     }
 
     @Test
     fun largeChangesMoveInStepsAndEndExactly() {
         val steps = rampSteps(floats(0f, 0f), 0f, floats(12f, -6f), -12f)
-        assertEquals(3, steps.size)
-        assertEquals(4f, steps[0].left[0], 0.001f)
-        assertEquals(-2f, steps[0].left[1], 0.001f)
-        assertEquals(-4f, steps[0].inputDb, 0.001f)
+        // 12 dB in 2 dB steps.
+        assertEquals(6, steps.size)
+        assertEquals(2f, steps[0].left[0], 0.001f)
+        assertEquals(-1f, steps[0].left[1], 0.001f)
+        assertEquals(-2f, steps[0].inputDb, 0.001f)
         assertEquals(12f, steps.last().left[0], 0f)
         assertEquals(-6f, steps.last().left[1], 0f)
         assertEquals(-12f, steps.last().inputDb, 0f)
@@ -1560,7 +1596,9 @@ class NewFeaturesTest {
     fun noStepChangesMoreThanTheLimit() {
         var bands = floats(-20f, 15f)
         var input = 0f
-        for (step in rampSteps(bands, input, floats(20f, -15f), -20f)) {
+        val steps = rampSteps(bands, input, floats(-10f, 5f), -10f)
+        assertTrue(steps.size <= GainRamp.MAX_STEPS)
+        for (step in steps) {
             for (i in bands.indices) assertTrue(abs(step.left[i] - bands[i]) <= GainRamp.MAX_STEP_DB + 0.001f)
             assertTrue(abs(step.inputDb - input) <= GainRamp.MAX_STEP_DB + 0.001f)
             bands = step.left
@@ -1585,8 +1623,9 @@ class NewFeaturesTest {
     @Test
     fun aNewTargetContinuesFromWhereTheSoundIs() {
         val first = GainRamp.next(floats(0f), floats(0f), 0f, floats(12f), floats(12f), 0f)
-        assertEquals(4f, first.left[0], 0.001f)
+        assertEquals(2f, first.left[0], 0.001f)
         val turned = GainRamp.next(first.left, first.right, first.inputDb, floats(-4f), floats(-4f), 0f)
+        // 6 dB back down in three steps, from where it got to.
         assertEquals(0f, turned.left[0], 0.001f)
         assertFalse(turned.done)
     }
@@ -1594,8 +1633,16 @@ class NewFeaturesTest {
     @Test
     fun bothEarsFinishTogether() {
         val step = GainRamp.next(floats(0f), floats(0f), 0f, floats(8f), floats(-2f), 0f)
-        assertEquals(4f, step.left[0], 0.001f)
-        assertEquals(-1f, step.right[0], 0.001f)
+        assertEquals(2f, step.left[0], 0.001f)
+        assertEquals(-0.5f, step.right[0], 0.001f)
+    }
+
+    /** However far it goes, a move is quick, so a preset change doesn't feel late. */
+    @Test
+    fun aLongMoveStillTakesFewSteps() {
+        val steps = rampSteps(floats(-20f, 15f), 0f, floats(20f, -15f), -20f)
+        assertEquals(GainRamp.MAX_STEPS, steps.size)
+        assertEquals(20f, steps.last().left[0], 0f)
     }
 
     @Test
@@ -1698,9 +1745,10 @@ class NewFeaturesTest {
                 Ear.RIGHT to mapOf(1000.0 to -50.0, 4000.0 to -40.0),
             ),
         ).earLevels()
-        // The typical level is -50 dB, and points come out in frequency order.
-        assertEquals(listOf(ShapePoint(1000.0, 0.0), ShapePoint(4000.0, 10.0)), levels.left)
-        assertEquals(listOf(ShapePoint(1000.0, 0.0), ShapePoint(4000.0, -10.0)), levels.right)
+        // Compared with the typical level and with a normal ear, which hears 4 kHz 7.8 dB better than 1 kHz. Points come
+        // out in frequency order, and the gap between the ears is as measured.
+        assertEquals(listOf(ShapePoint(1000.0, 0.0), ShapePoint(4000.0, 2.0)), levels.left)
+        assertEquals(listOf(ShapePoint(1000.0, 0.0), ShapePoint(4000.0, -18.0)), levels.right)
     }
 
     @Test

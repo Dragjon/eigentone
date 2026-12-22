@@ -26,6 +26,8 @@ class MonoUserService() : IMonoService.Stub() {
     override fun setWidth(amount: Float): String? = ShellEngine.setWidth(amount)
 
     override fun setCrossfeed(amount: Float): String? = ShellEngine.setCrossfeed(amount)
+    override fun stopStage() = ShellEngine.stopNow()
+    override fun setHold(on: Boolean): String? = ShellEngine.setHold(on)
 
     override fun setStudio(path: String, mix: Float): String? = ShellEngine.setStudio(path, mix)
 

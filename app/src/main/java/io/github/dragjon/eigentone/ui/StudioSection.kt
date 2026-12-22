@@ -40,7 +40,7 @@ internal fun StudioRows(state: AppState, saved: Tone?) {
         value = mix.toFloat(),
         range = 0f..1f,
         default = 0f,
-        detail = detail,
+        detail = shellDetail(detail),
         onChange = { v -> Repo.editTone { it.copy(studioMix = if (v < 0.02f) 0.0 else v.toDouble()) } },
         onFinished = Repo::commit,
         resetTo = (saved?.studioMix ?: 0.0).toFloat(),

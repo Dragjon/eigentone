@@ -133,11 +133,11 @@
     <string name="help_noise_mode_title" formatted="false">Earbud noise mode</string>
     <string name="help_output_preset_body" formatted="false">Choose the preset that loads for what\'s connected now, such as your earbuds or the phone speaker.</string>
     <string name="help_output_preset_title" formatted="false">Preset for this output</string>
-    <string name="help_peak_finder_body" formatted="false">Plays notes and asks whether each stands out from those beside it. It asks twice about anything you flag, narrows it down, then suggests filters you can compare with music before keeping. It finds what your ears notice, and isn\'t a measurement.</string>
+    <string name="help_peak_finder_body" formatted="false">Plays notes and asks whether each is louder or quieter than the note beside it. It asks twice about anything you flag, narrows it down, then suggests filters you can compare with music before keeping. It finds what your ears notice, and isn\'t a measurement.</string>
     <string name="help_peak_finder_title" formatted="false">Find peaks for me</string>
     <string name="help_per_app_access_body" formatted="false">Android only reveals which app is playing to apps with notification access. Eigentone ignores your notifications and only checks the playing app, and that stays on your phone. Without it, everything else still works.</string>
     <string name="help_per_app_access_title" formatted="false">Why this access is needed</string>
-    <string name="help_per_app_body" formatted="false">Loads a preset when a chosen app starts playing, such as one sound for Spotify and another for YouTube. If an output preset also applies, the latest change wins. A different app starting to play loads that app\'s preset, and connecting headphones loads the output\'s.</string>
+    <string name="help_per_app_body" formatted="false">Loads a preset when a chosen app starts playing, such as one sound for Spotify and another for YouTube. Add an app, then choose its preset. The sound you\'re hearing now doesn\'t change. When an app without a preset of its own plays, your device\'s preset comes back. Connecting headphones loads the output\'s.</string>
     <string name="help_per_app_title" formatted="false">Per-app presets</string>
     <string name="help_power_body" formatted="false">The switch turns Eigentone on or off, and it keeps running in the background until you turn it off. Bypass temporarily removes the EQ and effects so you can compare the sound. It doesn\'t change your settings.</string>
     <string name="help_power_title" formatted="false">Power and Bypass</string>
@@ -179,13 +179,13 @@
     <string name="help_status_running_title" formatted="false">Running</string>
     <string name="help_stereo_width_body" formatted="false">Makes the sound wider while keeping bass in the centre. This is saved with the preset.
 
-With shell access running, it\'s real width. What differs between left and right is made louder, up to twice as loud, so everything already in stereo spreads out. Like blending, it goes through shell access, which adds about 90 ms to media. Calls, alarms and notifications are left as they are.
+With shell access running, it\'s real width. What differs between left and right is made louder, up to twice as loud, so everything already in stereo spreads out. Like blending, it goes through shell access, which adds about 200 ms to media. Calls, alarms and notifications are left as they are.
 
 Without shell access, it\'s gentler, as Android doesn\'t let an app mix one channel into the other, so small frequency ranges lean left and right in turn instead, with no delay. Higher values can make vocals feel less centred.</string>
     <string name="help_stereo_width_title" formatted="false">Stereo width</string>
     <string name="help_mono_title" formatted="false">Mono</string>
-    <string name="help_mono_body" formatted="false">Blends left and right, from a little to full mono. It helps with one earbud in, with hearing better on one side, and with recordings that put voices hard left or right. It\'s saved with the preset, so an app\'s preset can turn it on only while that app plays, layered or not.\n\nAndroid\'s effects work on each channel alone, so Eigentone can\'t mix them as an effect. It uses shell access instead, which it sets up once through wireless debugging, or the Shizuku app if you use that.\n\nEigentone blends media, games and other apps\' sound as it plays, up to full mono, and leaves calls, alarms and notifications as they are. It adds about 90 ms, so speech in videos can land slightly late. For calls too, turn on Mono audio in Android\'s accessibility settings.\n\nThings to know\n• Shell access stops when the phone restarts. Eigentone starts it again by itself on a Wi-Fi network where wireless debugging was allowed before. Otherwise, tap Start shell access.\n• Earlier versions switched Android\'s Mono audio for full mono. If one left it on, Eigentone turns it off the next time shell access runs, and tells you until then.\n\nBypass, turning Eigentone off and the hearing check all turn it off.</string>
-    <string name="ui_width_real" formatted="false">Real width, through shell access, which adds about 90 ms to media.</string>
+    <string name="help_mono_body" formatted="false">Blends left and right, from a little to full mono. It helps with one earbud in, with hearing better on one side, and with recordings that put voices hard left or right. It\'s saved with the preset, so an app\'s preset can turn it on only while that app plays, layered or not.\n\nAndroid\'s effects work on each channel alone, so Eigentone can\'t mix them as an effect. It uses shell access instead, which it sets up once through wireless debugging, or the Shizuku app if you use that.\n\nEigentone blends media, games and other apps\' sound as it plays, up to full mono, and leaves calls, alarms and notifications as they are. It adds about 200 ms, so speech in videos can land slightly late. For calls too, turn on Mono audio in Android\'s accessibility settings.\n\nThings to know\n• Shell access stops when the phone restarts. Eigentone starts it again by itself on a Wi-Fi network where wireless debugging was allowed before. Otherwise, tap Start shell access.\n• Earlier versions switched Android\'s Mono audio for full mono. If one left it on, Eigentone turns it off the next time shell access runs, and tells you until then.\n\nBypass, turning Eigentone off and the hearing check all turn it off.</string>
+    <string name="ui_width_real" formatted="false">Real width, through shell access, which adds about 200 ms to media.</string>
     <string name="ui_width_failed">Real width didn\'t start, so it\'s the gentle kind: %1$s</string>
     <string name="ui_width_gentle" formatted="false">Gentle for now, until shell access is running.</string>
     <string name="ui_width_kind" formatted="false">Width</string>
@@ -196,7 +196,7 @@ Without shell access, it\'s gentler, as Android doesn\'t let an app mix one chan
 
 Gentle leans small frequency ranges left and right with the EQ. It works everywhere with no delay, but it\'s subtle, and it can move a centred voice slightly.
 
-Real makes what differs between left and right louder, so everything already in stereo spreads out while the centre stays put. Bass stays centred. It needs shell access and adds about 90 ms to media, so it suits music more than games. Until shell access is running, Gentle stands in.
+Real makes what differs between left and right louder, so everything already in stereo spreads out while the centre stays put. Bass stays centred. It needs shell access and adds about 200 ms to media, so it suits music more than games. Until shell access is running, Gentle stands in.
 
 Surround uses your phone\'s own virtual surround, which tries to move the sound outside your head. It\'s the strongest, but it varies by phone and can colour the sound. If your phone refuses it, Gentle takes over.</string>
     <string name="ui_bluetooth" formatted="false">Bluetooth</string>
@@ -254,7 +254,7 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_crossfeed" formatted="false">Crossfeed</string>
     <string name="ui_crossfeed_off_detail" formatted="false">Softens sound panned hard to one side on headphones, as speakers would. Needs shell access.</string>
     <string name="ui_crossfeed_needs_shell" formatted="false">Needs shell access running.</string>
-    <string name="ui_crossfeed_on" formatted="false">Feeding across through shell access, which adds about 90 ms to media.</string>
+    <string name="ui_crossfeed_on" formatted="false">Feeding across through shell access, which adds about 200 ms to media.</string>
     <string name="ui_crossfeed_speaker" formatted="false">On, though it\'s meant for headphones. A speaker already reaches both ears.</string>
     <string name="ui_crossfeed_mono" formatted="false">Off while Mono is full, as both ears already hear the same.</string>
     <string name="ui_crossfeed_failed">Crossfeed didn\'t start: %1$s</string>
@@ -424,20 +424,20 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_studio_failed">Studio didn\'t start: %1$s</string>
     <string name="ui_studio_load_failed">Couldn\'t load that file: %1$s</string>
     <string name="ui_changes_studio" formatted="false">studio</string>
-    <string name="help_studio_body" formatted="false">Plays every app\'s media through an impulse response, a recording of how a room or a pair of speakers changes sound. A room recording puts the music in that room. A recording of speakers made with a dummy head makes headphones sound like speakers in front of you, more fully than Crossfeed. At 100% you hear only the impulse response. Lower mixes in the plain sound. The level is matched, so turning it on shouldn\'t jump in loudness. Runs through shell access, which adds about 100 ms to media, so video may be slightly out of sync.</string>
+    <string name="help_studio_body" formatted="false">Plays every app\'s media through an impulse response, a recording of how a room or a pair of speakers changes sound. A room recording puts the music in that room. A recording of speakers made with a dummy head makes headphones sound like speakers in front of you, more fully than Crossfeed. At 100% you hear only the impulse response. Lower mixes in the plain sound. The level is matched, so turning it on shouldn\'t jump in loudness. Runs through shell access, which adds about 200 ms to media, so video may be slightly out of sync.</string>
     <string name="help_studio_response_body" formatted="false">Two come with Eigentone, both recorded with a dummy head listening to a pair of studio speakers, 45 degrees either side, at the University of York for the SADIE II database. Speakers in a room keeps the treated room\'s reflections, and Speakers, no room keeps only the sound straight from the speakers. Both are best at 100% on headphones. You can also load a WAV file of your own, of which up to 4 seconds is used. Mono and stereo files work, and so do 4-channel true stereo files and HeSuVi\'s 14-channel files, of which the front pair of speakers is used. Free ones can be found at the OpenAIR library and in HeSuVi\'s download. A correction filter made in a tool such as REW works too, at 100%. Loaded files stay on this phone and can be used by any preset.</string>
     <string name="ui_video_in_sync" formatted="false">Keep video in sync</string>
-    <string name="ui_video_in_sync_on" formatted="false">Video apps play without these effects, so their sound keeps up with the picture. The EQ still applies.</string>
-    <string name="ui_video_in_sync_off" formatted="false">Video apps get these effects too, with their sound a little behind the picture.</string>
+    <string name="ui_video_in_sync_on" formatted="false">Video apps play without Width, Crossfeed, Studio and Reverb, so their sound keeps up with the picture. The EQ still applies.</string>
+    <string name="ui_video_in_sync_off" formatted="false">Video apps get Width, Crossfeed, Studio and Reverb too, with their sound a little behind the picture.</string>
     <string name="help_video_in_sync_body" formatted="false">Width, Crossfeed, Studio and reverb work on the sound after an app has played it, which delays it by an amount the app can\'t see. Music doesn\'t mind, but in a video the sound falls behind the picture, most of all on Bluetooth.\n\nWith this on, apps that play video, such as YouTube, Netflix and your gallery, skip these effects and stay in sync. Your EQ and everything else still apply to them. While mono blending is on it\'s paused, as hearing both sides matters more than sync.</string>
     <string name="ui_games_in_sync" formatted="false">Keep games in sync</string>
-    <string name="ui_games_in_sync_on" formatted="false">Games play without these effects, so their sound comes as soon as it can. The EQ still applies.</string>
-    <string name="ui_games_in_sync_off" formatted="false">Games get these effects too, with their sound a little later.</string>
+    <string name="ui_games_in_sync_on" formatted="false">Games play without Width, Crossfeed, Studio and Reverb, so their sound comes as soon as it can. The EQ still applies.</string>
+    <string name="ui_games_in_sync_off" formatted="false">Games get Width, Crossfeed, Studio and Reverb too, with their sound a little later.</string>
     <string name="help_games_in_sync_body" formatted="false">A game can\'t hold its picture back to match its sound, so any delay is heard, as a shot or a jump that sounds late. With this on, games skip Width, Crossfeed, Studio and reverb, both apps that call themselves games and sound any app marks as a game\'s. Your EQ and everything else still apply. While mono blending is on it\'s paused, as hearing both sides matters more.</string>
-    <string name="help_crossfeed_body" formatted="false">On headphones, each ear hears only its own side, so sound panned hard left or right, as in many older recordings, can feel unnatural and tiring. Speakers don\'t do this, as each ear hears both.\n\nCrossfeed sends some of each side\'s lower sound to the other ear, a fraction of a millisecond later, as speakers would. Sound in the centre, such as vocals and bass, isn\'t changed, so the tone stays as it was. Higher values bring the sides further in.\n\nIt needs shell access and adds about 90 ms to media. Calls, alarms and notifications are left as they are. It\'s saved with the preset.</string>
+    <string name="help_crossfeed_body" formatted="false">On headphones, each ear hears only its own side, so sound panned hard left or right, as in many older recordings, can feel unnatural and tiring. Speakers don\'t do this, as each ear hears both.\n\nCrossfeed sends some of each side\'s lower sound to the other ear, a fraction of a millisecond later, as speakers would. Sound in the centre, such as vocals and bass, isn\'t changed, so the tone stays as it was. Higher values bring the sides further in.\n\nIt needs shell access and adds about 200 ms to media. Calls, alarms and notifications are left as they are. It\'s saved with the preset.</string>
     <string name="ui_mono_needs_access" formatted="false">Needs shell access, which Eigentone sets up once through wireless debugging.</string>
     <string name="ui_mono_helper_stopped" formatted="false">Shell access stopped, as it does when the phone restarts. Start it again to use this.</string>
-    <string name="ui_mono_blending" formatted="false">Blending media, which adds about 90 ms. Calls, alarms and notifications are left as they are.</string>
+    <string name="ui_mono_blending" formatted="false">Blending media, which adds about 200 ms. Calls, alarms and notifications are left as they are.</string>
     <string name="ui_mono_blend_failed">Blending didn\'t start: %1$s</string>
     <string name="ui_mono_full" formatted="false">Mono</string>
     <string name="help_shell_access_title" formatted="false">Shell access</string>
@@ -459,19 +459,22 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_app_volume_needs_shell" formatted="false">Needs shell access running.</string>
     <string name="ui_app_playing_now">%1$s, playing now</string>
     <string name="ui_shell_access" formatted="false">Shell access</string>
-    <string name="ui_shell_not_paired" formatted="false">Lets Eigentone blend left and right, up to full mono. Set up once with wireless debugging.</string>
-    <string name="ui_shell_stopped" formatted="false">Paired, and stopped, as after a restart</string>
+    <string name="ui_shell_not_paired" formatted="false">Unlocks Mono, real width, crossfeed, Studio, reverb for every app, app volumes and the Bluetooth codec. Set up once with wireless debugging.</string>
+    <string name="ui_shell_stopped" formatted="false">Set up, but not running yet, as after a restart. It starts again when something needs it</string>
     <string name="ui_shell_stopped_wifi" formatted="false">wireless debugging turned off, which Android does when Wi-Fi drops or changes</string>
-    <string name="ui_shell_stopped_because">Paired, and stopped: %1$s</string>
+    <string name="ui_shell_stopped_because">Set up, but stopped: %1$s</string>
     <string name="ui_shell_starting" formatted="false">Starting shell access…</string>
     <string name="ui_shell_running" formatted="false">Running while you\'re on Wi-Fi</string>
-    <string name="ui_shell_running_stage" formatted="false">Running. Everything keeps working if wireless debugging is turned off</string>
-    <string name="ui_shell_stopped_stage" formatted="false">Not running, and not needed. Studio, width, Mono, app volumes and the codec work without it, and Eigentone runs it for a moment after a restart or an update</string>
+    <string name="ui_shell_running_stage" formatted="false">Ready, and running. Everything keeps working if wireless debugging is turned off</string>
+    <string name="ui_shell_stopped_stage" formatted="false">Ready. Studio, width, Mono, app volumes and the codec all work, even with wireless debugging off. Shell access only runs for a moment after a restart or an update, to set this up again</string>
     <string name="ui_open_stereo_settings" formatted="false">Open stereo settings</string>
     <string name="ui_uses_shell" formatted="false">Uses shell access.</string>
+    <string name="ui_reverb_shell_note" formatted="false">With shell access, it reaches every app.</string>
     <string name="ui_fold_appearance" formatted="false">Theme and colour</string>
+    <string name="ui_fold_video_and_games" formatted="false">Keeping them in sync, and low latency</string>
+    <string name="ui_fold_controls" formatted="false">Advanced controls</string>
     <string name="ui_fold_accessibility" formatted="false">Text size, contrast, larger controls and vibration</string>
-    <string name="ui_fold_engine" formatted="false">Audio route, precision, latency and starting by itself</string>
+    <string name="ui_fold_engine" formatted="false">Audio route, precision and starting by itself</string>
     <string name="ui_fold_help" formatted="false">Tour, welcome, guide and reset</string>
     <string name="ui_fold_open_source" formatted="false">Source code and licences</string>
     <string name="ui_fold_status" formatted="false">What the EQ is doing right now</string>
@@ -500,7 +503,7 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="help_strength_title" formatted="false">Preset strength</string>
     <string name="help_surround_body" formatted="false">Makes the sound feel wider than your head, using your phone\'s own effect. It doesn\'t track head movement or create real surround channels. Higher values can make vocals feel less centred. This is saved with the preset.</string>
     <string name="help_surround_title" formatted="false">Virtual surround</string>
-    <string name="help_sweep_body" formatted="false">Plays a tone that climbs through the frequencies. Mark where it jumps out or nearly disappears, and Eigentone adds narrow filters there. It finds what your ears notice, and isn\'t a measurement. Sweeps also reveal rattles and resonances that music can hide. If a moving tone is hard to judge, pause and compare the spot with nearby notes.</string>
+    <string name="help_sweep_body" formatted="false">Plays a tone that climbs through the frequencies. Mark where it jumps out or nearly disappears, and Eigentone adds narrow filters there. It finds what your ears notice, and isn\'t a measurement. Sweeps also reveal rattles and resonances that music can hide. If a moving tone is hard to judge, tap Not sure under the buttons to hear the spot take turns with the notes beside it.</string>
     <string name="help_sweep_hear_eq_body" formatted="false">Off lets you hear the headphones without your EQ, which is best for finding problems. On lets you check how your sound handles them, including filters you\'ve added.</string>
     <string name="help_sweep_hear_eq_title" formatted="false">Hear through my EQ</string>
     <string name="help_sweep_level_body" formatted="false">How loud the tone is, before your phone\'s volume. It can\'t go above a set limit, so it stays gentle at a normal volume.</string>
@@ -578,6 +581,9 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_delete_filter" formatted="false">Delete filter</string>
     <string name="ui_delete_shape" formatted="false">Delete shape</string>
     <string name="ui_discard" formatted="false">Discard</string>
+    <string name="ui_discard_marks_title" formatted="false">Discard your marks?</string>
+    <string name="ui_discard_marks_body" formatted="false">The spots you\'ve marked aren\'t added to your sound yet, and will be lost.</string>
+    <string name="ui_shell_needs_notifications" formatted="false">Allow notifications first. The pairing code is typed into one.</string>
     <string name="ui_display" formatted="false">Display</string>
     <string name="ui_done" formatted="false">Done</string>
     <string name="ui_downloading" formatted="false">Downloading…</string>
@@ -620,7 +626,7 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_i_didn_t_hear_it" formatted="false">I didn\'t hear it</string>
     <string name="ui_i_heard_it" formatted="false">I heard it</string>
     <string name="ui_import_eq_file" formatted="false">Import EQ file</string>
-    <string name="ui_is_the_new_sound_actually_better_than_wh" formatted="false">Is the new sound actually better than what you had? Switch between them, ideally on more than one song. Keeping what you had is a perfectly good answer.</string>
+    <string name="ui_is_the_new_sound_actually_better_than_wh" formatted="false">One of these is what you had and the other is your new sound. Switch between them, ideally on more than one song, and pick the one you prefer. Keeping what you had is a perfectly good answer.</string>
     <string name="ui_keep" formatted="false">Keep</string>
     <string name="ui_keep_what_i_had" formatted="false">Keep what I had</string>
     <string name="ui_knee" formatted="false">Knee</string>
@@ -646,14 +652,14 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_not_now" formatted="false">Not now</string>
     <string name="ui_nothing_held_up_when_checked_twice_so_th" formatted="false">Nothing held up when checked twice, so there\'s nothing to add. Your headphones sound even to you, or the differences are too small to be worth fixing.</string>
     <string name="ui_nothing_is_playing_start_your_music_app" formatted="false">Nothing is playing. Start your music app to hear this, because Eigentone only changes its sound.</string>
-    <string name="ui_nothing_stood_out" formatted="false">Nothing stood out</string>
+    <string name="ui_nothing_stood_out" formatted="false">Every note sounded even</string>
     <string name="ui_one_last_comparison" formatted="false">One last comparison</string>
     <string name="ui_one_point_per_line_such_as_100_4_or_1_6k" formatted="false">One point per line, such as 100 +4 or 1.6k -2. Copy the values from another app\'s EQ to match it. Levels between points are filled in.</string>
     <string name="ui_only_save_it_to_your_shapes" formatted="false">Only save it to Your shapes</string>
     <string name="ui_options" formatted="false">Options</string>
     <string name="ui_parametric" formatted="false">Parametric</string>
     <string name="ui_per_app_presets" formatted="false">Per-app presets</string>
-    <string name="ui_play_a_song_you_know_well_and_keep_it_pl" formatted="false">• Play a song you know well, and keep it playing.</string>
+    <string name="ui_play_a_song_you_know_well_and_keep_it_pl" formatted="false">• Play a song you know well, with bass, voices and cymbals, and keep it playing. A solo instrument or speech makes differences harder to judge.</string>
     <string name="ui_play_again" formatted="false">Play again</string>
     <string name="ui_preamp" formatted="false">Preamp</string>
     <string name="ui_preamp_held">Automatic headroom holds the level at %1$s, so boosts don\'t clip. Set the preamp lower than that to hear a change, or turn headroom off in Settings, under Level.</string>
@@ -696,7 +702,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_start_from" formatted="false">Start from</string>
     <string name="ui_status" formatted="false">Status</string>
     <string name="ui_stop" formatted="false">Stop</string>
-    <string name="ui_stop_and_undo" formatted="false">Stop and undo</string>
     <string name="ui_strength" formatted="false">Strength</string>
     <string name="ui_switch_automatically" formatted="false">Switch automatically</string>
     <string name="ui_switch_between_them_as_often_as_you_like" formatted="false">Switch between them as often as you like while the music plays. Both are matched in loudness.</string>
@@ -828,7 +833,7 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_safe_minutes" formatted="false">%1$d minutes</string>
     <string name="ui_safe_estimate" formatted="false">An estimate, give or take about 5 dBA, as Android doesn\'t let apps hear what reaches your ears, and recordings and phones differ. If you know your headphones play louder or quieter, adjust it above.</string>
     <string name="help_safe_volume_title" formatted="false">Safe volume</string>
-    <string name="help_safe_volume_body" formatted="false">Loud sound wears out the tiny hair cells in your inner ear, and they don\'t grow back. What matters is how loud and for how long, added up over a week.\n\nThe World Health Organization\'s safe listening standard allows 80 dBA for 40 hours a week. Every 3 dBA louder halves the time, so 83 dBA is safe for 20 hours, 85 dBA for about 13, and 95 dBA for a little over one.\n\ndBA is loudness counted the way the ear is harmed. The middle and upper sounds count in full, and deep bass much less. Every hearing safety limit uses it.\n\nAndroid doesn\'t tell apps how loud it is in your ears, so this is worked out from the phone\'s volume, how loud your headphones get, and what Eigentone\'s sound adds or takes away.</string>
+    <string name="help_safe_volume_body" formatted="false">Loud sound wears out the tiny hair cells in your inner ear, and they don\'t grow back. What matters is how loud and for how long, added up over a week.\n\nThe World Health Organization\'s safe listening standard allows 80 dBA for 40 hours a week. Every 3 dBA louder halves the time, so 83 dBA is safe for 20 hours, 85 dBA for about 13, and 95 dBA for a little over one. Children are allowed less, 75 dBA for 40 hours, which is used when you pick children\'s headphones.\n\ndBA is loudness counted the way the ear is harmed. The middle and upper sounds count in full, and deep bass much less. Every hearing safety limit uses it.\n\nAndroid doesn\'t tell apps how loud it is in your ears, so this is worked out from the phone\'s volume, how loud your headphones get, and what Eigentone\'s sound adds or takes away.</string>
     <string name="ui_use_current_volume_short" formatted="false">Use current</string>
     <string name="ui_fine_volume_off" formatted="false">Moves by the phone\'s own steps while Eigentone is off. Turn it on for 1% steps.</string>
     <string name="ui_play_on_the_speaker_you_want_this" formatted="false">Play it on the speaker you want this for, from where you usually listen, somewhere quiet. Don\'t flag deep notes the speaker can\'t play, as lifting them only strains it.</string>
@@ -847,17 +852,15 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_each_ear_is_now_corrected" formatted="false">Each ear is now corrected</string>
     <string name="ui_correct_each_ear" formatted="false">Correct each ear</string>
     <string name="ui_correct_each_ear_anyway" formatted="false">Correct each ear anyway</string>
-    <string name="ui_you_ll_hear_a_note_alternating" formatted="false">You\'ll hear a note alternating with the notes just beside it, and say whether it stands out. There are about %1$s short questions, then a few more about anything you flagged. It takes around 3 minutes.</string>
+    <string name="ui_you_ll_hear_a_note_alternating" formatted="false">You\'ll hear a note take turns with the note just beside it, and say whether it\'s louder, quieter or the same. There are about %1$s short questions, then a few more about anything you flagged. It takes around 3 minutes.</string>
     <string name="ui_keep_your_volume_low_and_stop" formatted="false">Keep your volume low, and stop if a tone is ever uncomfortable.</string>
     <string name="ui_if_you_re_unsure_answer_same" formatted="false">If you\'re unsure, answer Same. Only clear differences are worth fixing.</string>
     <string name="ui_step_of" formatted="false">Step %1$s of %2$s</string>
-    <string name="ui_does_this_note_stand_out_from" formatted="false">Does this note stand out from the ones beside it?</string>
-    <string name="ui_checking_again_does_this_note_stand" formatted="false">Checking again. Does this note stand out from the ones beside it?</string>
+    <string name="ui_does_this_note_stand_out_from" formatted="false">Is this note louder or quieter than the note beside it?</string>
+    <string name="ui_checking_again_does_this_note_stand" formatted="false">Checking again. Is this note louder or quieter than the note beside it?</string>
     <string name="ui_playing_the_note_beside_it" formatted="false">Playing: the note beside it</string>
     <string name="ui_playing_this_note" formatted="false">Playing: this note</string>
-    <string name="ui_stands_out" formatted="false">Stands out</string>
     <string name="ui_same" formatted="false">Same</string>
-    <string name="ui_weaker" formatted="false">Weaker</string>
     <string name="ui_playing_second_note" formatted="false">Playing: second note</string>
     <string name="ui_playing_first_note" formatted="false">Playing: first note</string>
     <string name="ui_first" formatted="false">First</string>
@@ -870,9 +873,14 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_a_correction_evens_out_these_headphones" formatted="false">A correction evens out these headphones\' sound, using published measurements. You can undo it or turn it down at any time.</string>
     <string name="ui_find_a_correction" formatted="false">Find a correction</string>
     <string name="ui_looking" formatted="false">Looking…</string>
-    <string name="ui_last_playing" formatted="false">Last playing: %1$s</string>
-    <string name="ui_play_something_to_set_up_its" formatted="false">Play something to set up its preset.</string>
-    <string name="ui_use_for_this_app" formatted="false">Use %1$s for this app</string>
+    <string name="ui_app_preset_add" formatted="false">Add an app</string>
+    <string name="ui_app_preset_add_detail" formatted="false">Choose an app, then the preset it plays with. The sound you\'re hearing now stays as it is.</string>
+    <string name="ui_app_preset_choose_app" formatted="false">Choose an app</string>
+    <string name="ui_app_preset_recent" formatted="false">Played lately</string>
+    <string name="ui_app_preset_all_apps" formatted="false">All apps</string>
+    <string name="ui_app_preset_loading" formatted="false">Finding your apps…</string>
+    <string name="ui_app_preset_adds">%1$s, added to your device\'s preset</string>
+    <string name="ui_app_preset_replaces">%1$s, in place of your device\'s preset</string>
     <string name="ui_preset_was_deleted" formatted="false">Preset was deleted</string>
     <string name="ui_another_audio_app_has_control_try" formatted="false">Another audio app has control. Try closing or turning off %1$s.</string>
     <string name="ui_copy_status_details" formatted="false">Copy status details</string>
@@ -990,8 +998,15 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_stop_tone" formatted="false">Stop tone</string>
     <string name="ui_climb" formatted="false">Climb</string>
     <string name="ui_pause_climb" formatted="false">Pause climb</string>
-    <string name="ui_compare_with_nearby_notes" formatted="false">Compare with nearby notes</string>
     <string name="ui_stop_comparing" formatted="false">Stop comparing</string>
+    <string name="ui_sweep_not_sure" formatted="false">Not sure? Compare with nearby notes</string>
+    <string name="ui_sweep_compare_how">Your spot, %1$s, takes turns with the notes beside it. Is it louder or quieter than them?</string>
+    <string name="ui_sweep_playing_spot">Playing your spot, %1$s</string>
+    <string name="ui_sweep_playing_nearby">Playing a note beside it, %1$s</string>
+    <string name="ui_sweep_spot_louder" formatted="false">Your spot is louder</string>
+    <string name="ui_sweep_spot_quieter" formatted="false">Your spot is quieter</string>
+    <string name="ui_peak_louder" formatted="false">Louder</string>
+    <string name="ui_peak_quieter" formatted="false">Quieter</string>
     <string name="ui_add_to_my_sound_2" formatted="false">Add %1$s to my sound</string>
     <string name="ui_discard_marks" formatted="false">Discard marks</string>
     <string name="ui_choose_a" formatted="false">Choose A</string>
@@ -1006,8 +1021,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_unchanged" formatted="false">Unchanged</string>
     <string name="ui_faders_miss_shape" formatted="false">%1$s faders miss this shape by up to %2$s dB.</string>
     <string name="ui_compression_curve_description" formatted="false">Compression curve. Levels above %1$s dB are reduced at %2$s to 1.</string>
-    <string name="ui_sweep_now" formatted="false">Now: %1$s. Your spot plays every other note. If it stands out from the notes beside it, mark it too loud. If it sinks below them, mark it too quiet.</string>
-    <string name="ui_sweep_now_your_spot" formatted="false">Now: %1$s, your spot. Your spot plays every other note. If it stands out from the notes beside it, mark it too loud. If it sinks below them, mark it too quiet.</string>
     <string name="ui_backup_saved" formatted="false">Backup saved.</string>
     <string name="ui_could_not_save_backup" formatted="false">Could not save backup: %1$s</string>
     <string name="ui_eq_file_saved" formatted="false">EQ file saved.</string>
@@ -1062,8 +1075,8 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
         <item quantity="other" formatted="false">%1$s, tone %2$d. Part %3$d of %4$d, after %5$d answers.</item>
     </plurals>
     <string name="ui_no" formatted="false">No</string>
-    <string name="ui_which_note_is_stronger" formatted="false">Which of these two notes is stronger?</string>
-    <string name="ui_which_note_is_weaker" formatted="false">Which of these two notes is weaker?</string>
+    <string name="ui_which_note_is_stronger" formatted="false">Which of these two notes is louder?</string>
+    <string name="ui_which_note_is_weaker" formatted="false">Which of these two notes is quieter?</string>
     <string name="engine_channel" formatted="false">Equaliser running</string>
     <string name="shell_pair_channel" formatted="false">Pairing</string>
     <string name="shell_pair_looking_title" formatted="false">Pair Eigentone with wireless debugging</string>
@@ -1142,15 +1155,15 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_reverb_large_hall" formatted="false">Large hall</string>
     <string name="ui_reverb_plate" formatted="false">Plate</string>
     <string name="ui_reverb_detail_off" formatted="false">Only reaches apps that announce their audio to equaliser apps. With shell access running, it reaches every app.</string>
-    <string name="ui_reverb_detail_shell" formatted="false">Reaches every app\'s media through shell access, which adds about 90 ms while it\'s on.</string>
-    <string name="ui_reverb_every_app" formatted="false">Reaching every app\'s media through shell access, which adds about 90 ms. Calls, alarms and notifications are left dry.</string>
+    <string name="ui_reverb_detail_shell" formatted="false">Reaches every app\'s media through shell access, which adds about 200 ms.</string>
+    <string name="ui_reverb_every_app" formatted="false">Reaching every app\'s media through shell access, which adds about 200 ms. Calls, alarms and notifications are left dry.</string>
     <string name="ui_reverb_every_app_failed">Couldn\'t reach every app, so only apps that announce their audio get it: %1$s</string>
     <string name="ui_reverb_every_app_short" formatted="false">every app</string>
     <string name="ui_reverb_reaching" formatted="false">Reaching %1$s. Apps that don\'t announce their audio won\'t get it.</string>
     <string name="ui_reverb_waiting" formatted="false">No app has announced its audio yet. Start playing, or restart the music if it was already playing. Some apps never announce, so they won\'t get reverb.</string>
     <string name="ui_reverb_can_reach" formatted="false">Can reach %1$s, and any other app that announces its audio.</string>
     <string name="help_reverb_title" formatted="false">Reverb</string>
-    <string name="help_reverb_body" formatted="false">Adds the echo of a room. With shell access running, it reaches every app\'s media, through the same capture as Real width and crossfeed, which adds about 90 ms. Without it, Android only allows reverb on apps that announce their audio to equaliser apps, so this shows which apps it reaches. The EQ still applies to everything. It\'s saved with each preset, and Bypass turns it off.</string>
+    <string name="help_reverb_body" formatted="false">Adds the echo of a room. With shell access running, it reaches every app\'s media, through the same capture as Real width and crossfeed, which adds about 200 ms. Without it, Android only allows reverb on apps that announce their audio to equaliser apps, so this shows which apps it reaches. The EQ still applies to everything. It\'s saved with each preset, and Bypass turns it off.</string>
     <string name="ui_reverb_amount" formatted="false">Reverb amount</string>
     <string name="help_reverb_amount_title" formatted="false">Reverb amount</string>
     <string name="help_reverb_amount_body" formatted="false">How loud the room\'s echo is against the music, up to as loud as the music itself at 100%. Too much can sound distant or muddy, and it needs the Limiter on to keep peaks under control, so use as little as you enjoy.</string>
@@ -1599,16 +1612,14 @@ Children\'s headphones that limit their volume are made to stay at 85 dBA.</stri
     <string name="ui_power_shell_running" formatted="false">Shell access running</string>
     <string name="ui_safe_show_details" formatted="false">How it\'s worked out</string>
     <string name="ui_safe_graph_quiet" formatted="false">Nothing playing. Dashed is the estimate for music at this volume.</string>
-    <string name="ui_safe_graph_off" formatted="false">Turn on level measuring to see the music move. Dashed is the estimate for music at this volume.</string>
+    <string name="ui_safe_graph_off" formatted="false">Turn on level measuring below to see the music move. Dashed is the estimate for music at this volume.</string>
     <string name="ui_safe_measure" formatted="false">Measure the level as music plays</string>
     <string name="ui_safe_measure_detail" formatted="false">Draws the music\'s level on the graph. Needs the microphone permission, though nothing is recorded.</string>
-    <string name="ui_safe_measure_by_analyser" formatted="false">On while the live analyser is on, which measures it too.</string>
     <string name="help_safe_measure_body" formatted="false">Reads how loud the music coming out of the phone is, a few times a second, and draws it on Safe volume\'s graph. Without it, the graph shows only the estimate for music at this volume.
 
 Android only lets apps measure the phone\'s sound through a tool it puts behind the microphone permission. Eigentone never uses the microphone and nothing is recorded or kept, apart from the last half minute of levels for the graph.
 
 It runs only while music plays. The live analyser measures the level too, so while it\'s on, this stays on.</string>
-    <string name="ui_safe_graph_turn_on" formatted="false">Turn on</string>
     <string name="ui_safe_graph_live">%1$s typical, about %2$d dBA now</string>
     <string name="ui_fold_safe_details" formatted="false">Your headphones, the sum, and which sounds count most</string>
     <string name="ui_strip_no_effects" formatted="false">No effects</string>
@@ -1626,6 +1637,7 @@ It runs only while music plays. The live analyser measures the level too, so whi
     <string name="help_every_preset_title" formatted="false">For every preset</string>
     <string name="ui_group_sound" formatted="false">Sound</string>
     <string name="ui_group_apps" formatted="false">Apps</string>
+    <string name="ui_video_and_games" formatted="false">Video and games</string>
     <string name="ui_group_look" formatted="false">Look and feel</string>
     <string name="ui_group_setup" formatted="false">Setup</string>
     <string name="ui_group_help" formatted="false">Help</string>

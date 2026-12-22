@@ -32,6 +32,12 @@ object RealWidth {
     /** How loud the side is above [CENTRED_BELOW_HZ], for a width from 0 to 1. */
     fun sideGain(amount: Double): Double = 1.0 + amount.coerceIn(0.0, 1.0) * (MAX_SIDE - 1.0)
 
+    /** [softLimit], brought in by [amount] from 0 to 1, so it comes and goes with the effect that needs it. */
+    fun softLimit(x: Float, amount: Float): Float = if (amount <= 0f) x else x + (softLimit(x) - x) * minOf(amount, 1f)
+
+    /** An effect at a tenth of its range or more has the whole of [softLimit]. */
+    const val LIMIT_FULL_AT = 0.1f
+
     /** Keeps a sample within full scale, easing it over the last tenth rather than clipping it. */
     fun softLimit(x: Float): Float {
         val size = kotlin.math.abs(x)

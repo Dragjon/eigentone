@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
     private var pendingWindowTheme: ThemeMode? = null
 
     override fun onStop() {
+        Repo.flush()
         pendingWindowTheme?.let(::matchWindowToTheme)
         // Once the app is out of sight, so the home screen redrawing its icon can't interrupt anything.
         AppIcon.match(this, Repo.state.value.themeColor)

@@ -86,7 +86,7 @@ The status strip says **Shell stopped** when shell access has stopped and some e
 
 ## Video or games sound late
 
-Mono, Real width, Crossfeed, Studio and Reverb through shell access add about 90 ms. Turn on **Keep video in sync** and **Keep games in sync** at the end of Effects → Space. Bluetooth adds its own delay on top, which most video apps already correct for.
+Mono, Real width, Crossfeed, Studio and Reverb through shell access add about 200 ms. Turn on **Keep video in sync** and **Keep games in sync** in Settings, under Video and games. **Low latency** there cuts the EQ's own delay too. Bluetooth adds its own delay on top, which most video apps already correct for.
 
 ## Bluetooth breaks up
 

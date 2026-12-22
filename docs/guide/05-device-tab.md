@@ -16,7 +16,7 @@ Shown for headphones and earbuds.
 
 Loud sound wears out the tiny hair cells in your inner ear, and they don't grow back. What matters is **how loud and for how long**, added up over a week.
 
-The World Health Organization's safe listening standard allows 80 dBA for 40 hours a week. Every 3 dBA louder halves the time.
+The World Health Organization's safe listening standard allows 80 dBA for 40 hours a week. Every 3 dBA louder halves the time. Children are allowed less, 75 dBA for 40 hours, which Eigentone uses when you pick **Volume-limited children's headphones**.
 
 | Level | Safe for, each week |
 |---|---|
@@ -44,7 +44,7 @@ The headline figure, such as *About 72 dBA*, is the estimated level at your ears
 
 Reads how loud the music coming out of the phone is, a few times a second, and draws it on the graph. Without it, the graph shows only the dashed estimate.
 
-Android only lets apps measure the phone's sound through a tool it puts behind the **microphone permission**, so turning this on asks for it. Eigentone never uses the microphone and nothing is recorded or kept, apart from the last half minute of levels for the graph. It runs only while music plays. The live spectrum analyser measures the level too, so while that's on, this stays on.
+Android only lets apps measure the phone's sound through a tool it puts behind the **microphone permission**, so turning this on asks for it. Eigentone never uses the microphone and nothing is recorded or kept, apart from the last half minute of levels for the graph. It runs only while music plays, and it's separate from the live spectrum analyser.
 
 ### How it's worked out
 
@@ -186,7 +186,7 @@ Eigentone turns one side down itself, so it works anywhere, with no shell access
 
 ### Hearing check
 
-Plays quiet tones in each ear to build a gentle curve for what you hear least well. It can correct each ear separately. It takes about 3 minutes. Use a quiet room and the headphones you'll listen with. It isn't a medical test.
+Plays quiet tones in each ear to build a gentle curve for what you hear least well. It can correct each ear separately. It takes about 4 minutes. If a call or another app cuts a tone off, tap **Play again**. Use a quiet room and the headphones you'll listen with. It isn't a medical test.
 
 ### Ear correction
 
@@ -209,9 +209,13 @@ Ears lose bass, and some treble, faster than midrange as music gets quieter. Thi
 
 ## Listening tools
 
+Tapped the wrong answer? In Find my sound, Refine my sound, the hearing check and Find peaks for me, **Undo** goes back one question. **Stop** ends the test and puts your sound back as it was, and asks first if you've given any answers.
+
 ### Find my sound
 
 A short listening test. You pick your favourite of two versions a few times, and Eigentone builds a preset from your answers. Play a song you know well first. Nothing is kept unless you save it.
+
+It asks twice each about bass, vocals and treble, then about space. Both versions play at the same loudness and always stay 4 dB apart, so there's a difference to hear on every question. Your first answer picks the side, and the second picks how far. **No preference** keeps the smaller change.
 
 ### Refine my sound
 
@@ -220,20 +224,23 @@ Fine-tunes the sound you have now. You hear two slightly different versions at t
 - One answer can be a fluke, so Refine never follows a single answer. It learns from all of them together.
 - Each next pair is the one it's least sure about.
 - Broad changes come first, finer ones later.
+- It expects most of what you want to be more or less bass and treble, as listening research finds, so a handful of answers about one region also says something about the rest. Changes to a single octave need clearer answers.
+- When you can't tell, say so. Answers that look like guesses count for less, so you don't end up with a change made of noise.
+- Use a song with bass, voices and cymbals. A solo instrument or speech makes differences harder to judge.
 - It ends with a blind comparison against what you had, and changes nothing unless you pick the refined version.
 
 ### Find peaks for me (Advanced)
 
-Plays notes and asks whether each one stands out from those beside it. It asks twice about anything you flag, narrows it down, then suggests filters you can compare with music before keeping. It finds what your ears notice, and isn't a measurement. If it flags a lot of spots for one pair of headphones, some may just be how your ears hear different notes, so compare carefully.
+Plays notes and asks whether each one is louder, quieter or the same as the note beside it. It asks twice about anything you flag, narrows it down, then suggests filters you can compare with music before keeping. It finds what your ears notice, and isn't a measurement. If it flags a lot of spots for one pair of headphones, some may just be how your ears hear different notes, so compare carefully.
 
 ### Frequency sweep (Advanced)
 
-Plays a tone that climbs through the frequencies. Mark where it **jumps out** or **nearly disappears**, and Eigentone adds narrow filters there. Sweeps also reveal rattles and resonances that music can hide. If a moving tone is hard to judge, pause and compare the spot with nearby notes.
+Plays a tone that climbs through the frequencies. Mark where it **jumps out** or **nearly disappears**, and Eigentone adds narrow filters there. Sweeps also reveal rattles and resonances that music can hide. If a moving tone is hard to judge, tap **Not sure? Compare with nearby notes** under the marking buttons. Your spot then takes turns with the notes beside it, a line says which one is playing, and the buttons become **Your spot is louder** and **Your spot is quieter**.
 
 | Control | What it does |
 |---|---|
 | **Tone level** | How loud the tone is, before your phone's volume. It can't go above a set limit, so it stays gentle at a normal volume |
 | **Hear through my EQ** | Off lets you hear the headphones without your EQ, best for finding problems. On lets you check how your sound handles them, including filters you've added |
-| **Your marks** | The spots you've marked, which become filters. **Discard marks** clears them |
+| **Your marks** | The spots you've marked, which become filters. **Discard marks** clears them and closes the sweep |
 
 [← Presets tab](04-presets.md) · [Guide contents](README.md) · [Next: Settings →](06-settings.md)

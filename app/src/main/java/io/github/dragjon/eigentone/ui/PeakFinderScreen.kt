@@ -80,12 +80,19 @@ fun PeakFinderScreen(onClose: () -> Unit) {
         if (stage == FinderStage.QUESTIONS) answers.toFloat() / finder.total.coerceAtLeast(1) else null
     }
 
-    DisposableEffect(stage) {
-        val asking = stage == FinderStage.QUESTIONS
+    // The notes stop and the EQ comes back while Eigentone is out of sight, as leaving the app here left the music
+    // without it.
+    val onScreen = rememberOnScreen()
+    // Set when another app takes the audio for good, until the listener asks for the notes again.
+    var lost by remember { mutableStateOf(false) }
+    DisposableEffect(stage, onScreen, lost) {
+        val asking = stage == FinderStage.QUESTIONS && onScreen && !lost
+        player.onLost = { lost = true }
         Repo.hearingCheckRunning.value = asking
         if (asking && !player.start()) {
             failed = true
-            stage = FinderStage.INTRO
+            // Answers already given are kept: the notes can be asked for again.
+            if (answers > 0) lost = true else stage = FinderStage.INTRO
         }
         onDispose {
             if (asking) player.stop()
@@ -93,6 +100,7 @@ fun PeakFinderScreen(onClose: () -> Unit) {
         }
     }
     // Puts everything back unless the result was added, including if the screen is closed some other way.
+    KeepSavedSound(remember { Repo.state.value })
     DisposableEffect(Unit) {
         Repo.comparing.value = true
         onDispose {
@@ -102,14 +110,10 @@ fun PeakFinderScreen(onClose: () -> Unit) {
     }
     LaunchedEffect(levelDb) { player.levelDb = levelDb }
 
-    // The notes pause while Eigentone is out of sight, so leaving the app doesn't leave a tone playing.
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-    val onScreen = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-
-    LaunchedEffect(stage, answers, onScreen) {
+    LaunchedEffect(stage, answers, onScreen, lost) {
         if (stage != FinderStage.QUESTIONS) return@LaunchedEffect
-        if (!onScreen) {
+        if (!onScreen || lost) {
+            ready = false
             player.muted = true
             return@LaunchedEffect
         }
@@ -139,9 +143,14 @@ fun PeakFinderScreen(onClose: () -> Unit) {
         }
     }
 
-    BackHandler { onClose() }
+    var confirming by remember { mutableStateOf(false) }
+    fun back() {
+        if (stage == FinderStage.QUESTIONS && answers > 0) confirming = true else onClose()
+    }
+    BackHandler { back() }
+    if (confirming) StopTestDialog(onStop = onClose, onKeepGoing = { confirming = false })
 
-    ToolScreen(title = stringResource(R.string.ui_find_peaks_for_me), onBack = onClose, spacing = 16.dp, progress = questionProgress) {
+    ToolScreen(title = stringResource(R.string.ui_find_peaks_for_me), onBack = ::back, spacing = 16.dp, progress = questionProgress) {
         // Each step slides in as the last one leaves.
         ToolSteps(stage) { shown ->
         when (shown) {
@@ -163,8 +172,17 @@ fun PeakFinderScreen(onClose: () -> Unit) {
                         finder.pick(side)
                         afterAnswer()
                     },
-                    onStop = onClose,
+                    onUndo = {
+                        finder.undo()
+                        answers--
+                    },
+                    onStop = ::back,
                 )
+                if (lost) {
+                    Button(onClick = { lost = false; failed = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text(stringResource(R.string.ui_play_again))
+                    }
+                }
             }
             FinderStage.RESULT -> Result(
                 marks = marks,
@@ -228,6 +246,7 @@ private fun Questions(
     onLevel: (Double) -> Unit,
     onSpot: (SpotAnswer) -> Unit,
     onPick: (SidePick) -> Unit,
+    onUndo: () -> Unit,
     onStop: () -> Unit,
 ) {
     Text(stringResource(R.string.ui_step_of, finder.answered + 1, finder.total), style = MaterialTheme.typography.titleLarge, color = Palette.Text)
@@ -250,9 +269,9 @@ private fun Questions(
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (mainNote) Palette.Lit else Palette.TextDim,
             )
-            AnswerButton(stringResource(R.string.ui_stands_out), ready) { onSpot(SpotAnswer.STANDS_OUT) }
+            AnswerButton(stringResource(R.string.ui_peak_louder), ready) { onSpot(SpotAnswer.STANDS_OUT) }
             AnswerButton(stringResource(R.string.ui_same), ready) { onSpot(SpotAnswer.SAME) }
-            AnswerButton(stringResource(R.string.ui_weaker), ready) { onSpot(SpotAnswer.WEAKER) }
+            AnswerButton(stringResource(R.string.ui_peak_quieter), ready) { onSpot(SpotAnswer.WEAKER) }
         }
         is PeakFinder.Question.Narrow -> {
             Text(stringResource(if (question.answer == SpotAnswer.STANDS_OUT) R.string.ui_which_note_is_stronger else R.string.ui_which_note_is_weaker), style = MaterialTheme.typography.titleMedium, color = Palette.Text)
@@ -275,7 +294,7 @@ private fun Questions(
         default = Sweep.DEFAULT_LEVEL_DB.toFloat(),
         onChange = { onLevel(it.toDouble()) },
     )
-    TextButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_stop)) }
+    UndoOrStop(canUndo = answers > 0, onUndo = onUndo, onStop = onStop)
 }
 
 @Composable
@@ -306,6 +325,7 @@ private fun Result(
         return
     }
 
+    SilentNow()
     var hearingNew by remember { mutableStateOf(true) }
     LaunchedEffect(hearingNew) { onHear(hearingNew) }
     val filters = remember(marks) { Sweep.addTo(emptyList(), marks) }

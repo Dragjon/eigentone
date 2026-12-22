@@ -23,17 +23,29 @@ class TonePlayer(context: android.content.Context) {
     // A tone stops when another app takes the audio, so it never plays over a call or music.
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { change -> if (change < 0) stop() }
+        .setOnAudioFocusChangeListener { change ->
+            if (change < 0) {
+                hasFocus = false
+                interrupted = true
+                stop()
+            }
+        }
         .build()
     private var track: AudioTrack? = null
+    private var hasFocus = false
+
+    /** The last tone was cut off by another app, so it says nothing about whether it could be heard. */
+    var interrupted = false
+        private set
 
     fun begin() {
-        audio.requestAudioFocus(focus)
+        hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
     fun end() {
         stop()
         audio.abandonAudioFocusRequest(focus)
+        hasFocus = false
     }
 
     fun stop() {
@@ -51,8 +63,11 @@ class TonePlayer(context: android.content.Context) {
      * if the phone wouldn't play it, so the listener isn't asked about a tone that never happened.
      */
     fun play(hz: Double, levelDb: Double, ear: Ear): Boolean = try {
-        start(hz, levelDb, ear)
-        true
+        interrupted = false
+        // Asked for again after a call or another app had it, or the tones played on over whatever took it.
+        if (!hasFocus) begin()
+        if (hasFocus) start(hz, levelDb, ear)
+        hasFocus
     } catch (e: Exception) {
         Log.w(TAG, "Could not play a tone", e)
         false

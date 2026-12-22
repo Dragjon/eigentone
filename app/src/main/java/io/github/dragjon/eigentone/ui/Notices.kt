@@ -82,6 +82,7 @@ fun NoticeHost(state: SnackbarHostState, modifier: Modifier = Modifier, longer: 
                 .shadow(6.dp, PanelShape)
                 .clip(PanelShape)
                 .glass(Palette.Note)
+                .holdsTouches()
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
                 .heightIn(min = 48.dp)
                 .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),

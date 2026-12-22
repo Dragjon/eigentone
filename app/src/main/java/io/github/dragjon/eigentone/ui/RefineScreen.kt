@@ -58,12 +58,19 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     val output by Repo.output.collectAsStateWithLifecycle()
     // Captured once, so leaving can restore precisely what was there before.
     val before = remember { Repo.state.value }
-    val start = before.current
+    // The same sound, with its Strength built in so the pairs play at their full size.
+    val start = remember { before.current.copy(tone = SoundFinder.atFullStrength(before.current.tone)) }
+    // The whole test plays this far down, so no side is held back by the limiter.
+    val belowDb = remember {
+        val shelves = listOf(List(10) { if (it < 4) 3.5 else 0.0 }, List(10) { if (it > 6) 3.5 else 0.0 }, List(10) { if (it in 4..6) 3.5 else 0.0 })
+        SoundFinder.roomFor(start, shelves.map { Refiner.apply(start.tone, it) }, before.autoHeadroom)
+    }
     val refiner = remember { Refiner(System.nanoTime()) }
     var step by remember { mutableStateOf(RefineStep.INTRO) }
     var progress by remember { mutableIntStateOf(0) }
     var kept by remember { mutableStateOf(false) }
 
+    KeepSavedSound(before)
     DisposableEffect(step) {
         Repo.comparing.value = step == RefineStep.COMPARE || step == RefineStep.FINAL
         onDispose { Repo.comparing.value = false }
@@ -89,7 +96,7 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     /** Plays [change] on top of the starting sound, at the starting sound's loudness. */
     fun hear(change: List<Double>) {
         val tone = Refiner.apply(start.tone, change)
-        Repo.edit { SoundFinder.levelMatched(start, tone, start, before.autoHeadroom) }
+        Repo.edit { SoundFinder.levelMatched(start, tone, start, before.autoHeadroom, belowDb) }
     }
 
     fun finishComparing() {
@@ -160,8 +167,10 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
 
             RefineStep.COMPARE -> refiner.current?.let { pair ->
                 var side by remember(progress) { mutableStateOf<Choice?>(null) }
+                var heardB by remember(progress) { mutableStateOf(false) }
                 fun play(choice: Choice) {
                     side = choice
+                    if (choice == Choice.B) heardB = true
                     hear(if (choice == Choice.B) pair.b else pair.a)
                 }
                 LaunchedEffect(progress) { play(Choice.A) }
@@ -188,19 +197,30 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                 }
                 // One answer button that follows the card being heard, so the choice is always about what's playing.
                 val pick = side ?: Choice.A
+                // Once both have played: before that there's nothing to compare, and a second tap on the button answered
+                // the next pair too.
                 Button(
+                    enabled = heardB,
                     onClick = { answer(pick) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) { Text(stringResource(if (pick == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
                 FilledTonalButton(
+                    enabled = heardB,
                     onClick = { answer(Choice.NO_PREFERENCE) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.ui_i_can_t_hear_a_difference)) }
-                TextButton(onClick = ::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_stop_and_undo)) }
+                UndoOrStop(
+                    canUndo = progress > 0,
+                    onUndo = {
+                        refiner.undo()
+                        progress--
+                    },
+                    onStop = ::back,
+                )
             }
 
             RefineStep.FINAL -> {
@@ -208,8 +228,10 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                 // Which side is the refined one is decided once, at random, and never shown.
                 val refinedIsA = remember { Random.nextBoolean() }
                 var side by remember { mutableStateOf(Choice.A) }
+                var heardB by remember { mutableStateOf(false) }
                 fun play(choice: Choice) {
                     side = choice
+                    if (choice == Choice.B) heardB = true
                     val refined = (choice == Choice.A) == refinedIsA
                     hear(if (refined) result else List(result.size) { 0.0 })
                 }
@@ -238,6 +260,7 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     SideCard("B", side == Choice.B, musicActive, Modifier.weight(1f)) { play(Choice.B) }
                 }
                 Button(
+                    enabled = heardB,
                     onClick = { pick(side) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -253,7 +276,15 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.ui_i_can_t_hear_a_difference)) }
-                TextButton(onClick = ::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_stop_and_undo)) }
+                UndoOrStop(
+                    canUndo = true,
+                    onUndo = {
+                        refiner.undo()
+                        progress--
+                        step = RefineStep.COMPARE
+                    },
+                    onStop = ::back,
+                )
             }
 
             RefineStep.NOTHING -> Outcome(
@@ -389,4 +420,43 @@ internal fun StopTestDialog(onStop: () -> Unit, onKeepGoing: () -> Unit) {
         confirmButton = { TextButton(onClick = onStop, danger = true) { Text(stringResource(R.string.ui_stop)) } },
         dismissButton = { TextButton(onClick = onKeepGoing) { Text(stringResource(R.string.ui_keep_going)) } },
     )
+}
+
+/** At the foot of each question: one step back to change the last answer, or out of the test (user request). */
+@Composable
+internal fun UndoOrStop(canUndo: Boolean, onUndo: () -> Unit, onStop: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_undo)) }
+        TextButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_stop)) }
+    }
+}
+
+/** Whether Eigentone is on screen, for tools that must let go of the sound when it isn't. */
+@Composable
+internal fun rememberOnScreen(): Boolean {
+    val state by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(
+        minActiveState = androidx.lifecycle.Lifecycle.State.CREATED,
+    )
+    return state.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+}
+
+/** Says so when the choices on screen can't be heard, as Eigentone is off or bypassed. */
+@Composable
+internal fun SilentNow() {
+    val state by Repo.state.collectAsStateWithLifecycle()
+    if (state.enabled && !state.bypass) return
+    Text(
+        stringResource(R.string.ui_you_won_t_hear_this_while_eigentone_is_o),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Palette.Danger,
+    )
+}
+
+/** Keeps the sound from [before] in the saved file while a tool plays previews, see [Repo.holdSaved]. */
+@Composable
+internal fun KeepSavedSound(before: io.github.dragjon.eigentone.data.AppState) {
+    DisposableEffect(Unit) {
+        Repo.holdSaved(before)
+        onDispose { Repo.holdSaved(null) }
+    }
 }

@@ -36,13 +36,51 @@ object ShellEngine {
     private const val RATE = 48000
 
     /** 5 ms, small enough to add little delay and large enough to keep up. */
+    /** Past this, the reading is taken as wrong rather than as the stage's queue. */
+    private const val MAX_QUEUED_MS = 500.0
     private const val CHUNK_FRAMES = 240
 
     /** Below this, about -100 dB, the stage's output counts as silence, a reverb's tail included. */
     private const val SILENT = 1e-5f
 
-    /** How long the stage's output has to be silent before it pauses: past a gap between songs' samples. */
-    private const val PAUSE_AFTER_FRAMES = RATE / 2
+    /**
+     * How long the stage's output has to be silent before it pauses. Past the gap between songs, which in Spotify
+     * is the song's quiet end and then about half a second of loading the next: half a second paused the stage
+     * there, and the next song's start broke up (user report, A54 over Bluetooth). Short enough that a pause still
+     * stops the stream soon, so earbuds' taps resume.
+     */
+    private const val PAUSE_AFTER_FRAMES = RATE * 2
+
+    /**
+     * Queued ahead of what the stage plays, so a moment's stall in the capture doesn't break the sound up. The capture
+     * comes in uneven bursts and stops for a moment when an app ends or starts a song: with about 5 ms queued, the
+     * next song broke up on any codec (user report, Galaxy A54). Changes to the EQ wait for what's queued, so they
+     * still land with the sound.
+     */
+    private const val CUSHION_FRAMES = RATE * 100 / 1000
+
+    /** How long nothing plays before the stage ends until an app plays again. */
+    private const val SLEEP_AFTER_FRAMES = RATE * 60L
+
+    /** How long the stage's sound fades in over as it starts. */
+    private const val START_FADE_FRAMES = RATE * 30 / 1000
+
+    /** Silence this long is a quiet moment, where the stage can end or let Studio go without it being heard. */
+    private const val QUIET_MOMENT_FRAMES = RATE / 4
+
+    /** How fast blending, width and crossfeed fade, as a share of their whole range a frame: all of it in 150 ms. */
+    private const val EFFECT_GLIDE_PER_FRAME = 1f / (RATE * 150 / 1000)
+
+    /** The stage's playback buffer, room for the cushion and more, so topping it up never waits. */
+    private const val TRACK_BUFFER_FRAMES = RATE * 250 / 1000
+
+    /**
+     * How much the stage reads at once while paused, waiting for sound. In its usual 5 ms pieces, it woke the phone
+     * 200 times a second all night with nothing playing (user report: Eigentone 96% of the battery between 3 and 4
+     * am on a vivo V70). Longer pieces saved little, as the capture wakes about 50 times a second whatever is read
+     * (measured on a Galaxy A54), and delayed the sound that starts it.
+     */
+    private const val IDLE_READ_FRAMES = RATE / 50
 
     /**
      * Above this much sound waiting to be read, silence is skipped. Measured on a Galaxy A54 the stage runs steadily
@@ -66,6 +104,62 @@ object ShellEngine {
     /** Studio's convolution, while it's on, and which file it came from, so a mix change doesn't load it again. */
     @Volatile private var studio: io.github.dragjon.eigentone.dsp.StudioStream? = null
     private var studioKey: String? = null
+
+    /**
+     * Studio, turned off while the stage plays: faded out, and let go at the next quiet moment. Cut at once, its
+     * room's sound stopped dead and the sound jumped by its delay, a hiccup (user report).
+     */
+    @Volatile private var studioLeaving = false
+
+    /**
+     * With nothing left for it to do, the stage ends at the next quiet moment rather than at once. Its sound is about
+     * 200 ms behind apps' own, so handing it back mid-song skipped that much and broke the sound up (user report).
+     */
+    @Volatile private var stopWhenQuiet = false
+
+    /** Set by the stage as it ends on its own, at a quiet moment, so a stage wanted again waits for it to go. */
+    @Volatile private var quitting = false
+
+    /**
+     * Set as the stage ends after nothing has played for [SLEEP_AFTER_FRAMES], to start again as soon as an app
+     * plays. Left waiting for sound all night, it kept the phone from sleeping (user report: Eigentone 96% of the
+     * battery between 3 and 4 am on a vivo V70).
+     */
+    @Volatile private var sleeping = false
+    private var watchingForSound = false
+
+    /** Starts a sleeping stage the moment another app plays, before much of its sound has gone out unprocessed. */
+    private fun watchForSound() {
+        if (watchingForSound) return
+        watchingForSound = true
+        routeManager().registerAudioPlaybackCallback(object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<android.media.AudioPlaybackConfiguration>?) {
+                if (!sleeping) return
+                val own = android.os.Process.myUid()
+                val playing = configs.orEmpty().any { config ->
+                    val state = runCatching { config.javaClass.getMethod("getPlayerState").invoke(config) as Int }.getOrNull()
+                    val uid = runCatching { config.javaClass.getMethod("getClientUid").invoke(config) as Int }.getOrNull() ?: -1
+                    // Only what the stage takes, so a notification's sound doesn't wake it for nothing.
+                    val usage = config.audioAttributes.usage
+                    val taken = usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_UNKNOWN ||
+                        (usage == AudioAttributes.USAGE_GAME && !skipGames)
+                    state == PLAYER_STARTED && taken && uid >= android.os.Process.FIRST_APPLICATION_UID && uid != own &&
+                        uid !in skipUids
+                }
+                if (playing) Thread({ runCatching { wake() } }, "wake").start()
+            }
+        }, android.os.Handler(Looper.getMainLooper()))
+    }
+
+    @Synchronized
+    private fun wake() {
+        if (!sleeping) return
+        sleeping = false
+        runStereo()
+    }
+
+    /** Taken by the stage, which never takes the object's own lock, as [stopStage] holds that while it waits. */
+    private val stageLock = Any()
 
     /** The audio session the stage plays on, for Eigentone to attach its reverb to, or 0 while it isn't running. */
     @Volatile private var stageSession = 0
@@ -323,9 +417,13 @@ object ShellEngine {
 
     private fun Any.get(name: String): Any? = javaClass.getMethod(name).invoke(this)
 
-    /** The Bluetooth codec playing now and the ones on offer, as one line; "none" with no Bluetooth playing. */
+    /**
+     * The Bluetooth codec playing now and the ones on offer, as one line; "none" with no Bluetooth playing. [full] also
+     * reads LDAC's real mode and the breakup count from Bluetooth's own state, which makes the phone copy and compress
+     * its whole Bluetooth debug log each time (seen on a Galaxy A54), so it's asked for only now and then.
+     */
     @Synchronized
-    fun codec(): String {
+    fun codec(full: Boolean = true): String {
         val proxy = a2dp() ?: return "error Bluetooth isn't available"
         val device = activeDevice(proxy) ?: return "none"
         val status = proxy.javaClass.getMethod("getCodecStatus", android.bluetooth.BluetoothDevice::class.java).invoke(proxy, device)
@@ -333,7 +431,7 @@ object ShellEngine {
         val config = status.get("getCodecConfig") ?: return "none"
         val selectable = (status.get("getCodecsSelectableCapabilities") as List<*>).mapNotNull { it?.get("getCodecType") as Int? }
         val type = config.get("getCodecType") as Int
-        val dump = bluetoothDump()
+        val dump = if (full) bluetoothDump() else ""
         val (mode, kbps) = if (type == io.github.dragjon.eigentone.data.BtCodec.LDAC) io.github.dragjon.eigentone.data.BtCodec.ldacState(dump) else null to null
         return "ok " + io.github.dragjon.eigentone.data.BtCodec.encode(
             io.github.dragjon.eigentone.data.BtCodec.Status(
@@ -480,22 +578,41 @@ object ShellEngine {
     @Synchronized
     fun setStudio(path: String, mix: Float): String? {
         if (path.isEmpty() || mix <= 0f) {
-            studio?.close()
-            studio = null
-            studioKey = null
+            synchronized(stageLock) {
+                val playing = studio
+                if (playing != null && blendThread?.isAlive == true && !quitting) {
+                    playing.mix = 0f
+                    studioLeaving = true
+                } else {
+                    playing?.close()
+                    studio = null
+                    studioKey = null
+                    studioLeaving = false
+                }
+            }
             return runStereo()
         }
         val file = java.io.File(path)
         val key = "$path:${file.lastModified()}:${file.length()}"
-        if (key != studioKey) {
+        // A Studio that faded out no longer keeps its room's sound up, so it's started afresh.
+        if (key != studioKey || studio?.resting == true) {
             val paths = runCatching { io.github.dragjon.eigentone.data.ImpulseResponse.decode(file.readBytes()) }
                 .getOrElse { return "couldn't read the impulse response (${it.message ?: it.javaClass.simpleName})" }
-            val old = studio
-            studio = io.github.dragjon.eigentone.dsp.StudioStream(paths.paths).also { it.mix = mix.coerceIn(0f, 1f) }
-            old?.close()
-            studioKey = key
+            // Made before the lock is taken, as it's hundreds of transforms and the stage takes the lock too.
+            val next = io.github.dragjon.eigentone.dsp.StudioStream(paths.paths).also { it.mix = mix.coerceIn(0f, 1f) }
+            synchronized(stageLock) {
+                val old = studio
+                studio = next
+                // A playing stage fades the old one out and closes it, as cut off at once it was a click.
+                if (blendThread?.isAlive != true) old?.close()
+                studioKey = key
+                studioLeaving = false
+            }
         } else {
-            studio?.mix = mix.coerceIn(0f, 1f)
+            synchronized(stageLock) {
+                studio?.mix = mix.coerceIn(0f, 1f)
+                studioLeaving = false
+            }
         }
         return runStereo()
     }
@@ -563,6 +680,7 @@ object ShellEngine {
      */
     private fun stopStage() {
         val thread = blendThread ?: return
+        stopping = true
         thread.interrupt()
         runCatching { stageTrack?.pause() }
         runCatching { stageRecord?.stop() }
@@ -573,30 +691,104 @@ object ShellEngine {
             thread.join(STOP_WAIT_MS)
         }
         blendThread = null
+        stopping = false
+        stopWhenQuiet = false
     }
 
     /** Takes the running stage's rule away, handing apps' sound back to the outputs. */
     @Volatile private var stageRelease: (() -> Unit)? = null
 
+    /**
+     * Runs the stage with nothing to do, playing the plain sound, so effects coming and going never start or stop
+     * it. Each start made Android restart the playing app's sound to send it to the stage, a burst of hiccups, and
+     * each stop handed the sound back about 200 ms sooner (user reports).
+     */
+    @Volatile private var hold = false
+
+    @Synchronized
+    fun setHold(on: Boolean): String? {
+        hold = on
+        return runStereo()
+    }
+
+    /**
+     * How long sound the stage has written waits before Android mixes it, in milliseconds, or null when it isn't
+     * running. A change to the stage's effects is heard this much later than one to the EQ, which works after it.
+     */
+    fun queuedMs(): Double? {
+        if (blendThread?.isAlive != true) return null
+        // Paused with nothing playing, so nothing is waiting. Its position starts again from nothing then, which read
+        // as no stage at all, and every change to the EQ waited a second and a half for one to start.
+        if (stagePaused) return 0.0
+        val track = stageTrack ?: return null
+        val frames = framesWritten - (runCatching { track.playbackHeadPosition }.getOrElse { return null }.toLong() and 0xFFFFFFFFL)
+        return (frames * 1000.0 / RATE).takeIf { it in 0.0..MAX_QUEUED_MS }
+    }
+
+    /** The stage is paused, with nothing playing. */
+    @Volatile private var stagePaused = false
+
+    /** The stage has gone to sleep until an app plays, so nothing will start it for a change to the sound. */
+    val asleep: Boolean get() = sleeping
+
+    /** Called when the stage ends by a fault after it had started, such as Android's audio server restarting. */
+    @Volatile var onStageLost: (() -> Unit)? = null
+
+    /** Set while the stage is being stopped on purpose, so its end isn't taken as a fault. */
+    @Volatile private var stopping = false
+
+    /**
+     * Stops the stage at once, with everything it was doing, as it moves to another process. Left to end at the next
+     * quiet moment, it ran on beside the new one while music played, each taking the other's sound.
+     */
+    @Synchronized
+    fun stopNow() {
+        hold = false
+        blend = 0f
+        widen = 0f
+        cross = 0f
+        forReverb = false
+        stopStage()
+        synchronized(stageLock) {
+            studio?.close()
+            studio = null
+            studioKey = null
+            studioLeaving = false
+        }
+        sleeping = false
+        quitting = false
+    }
+
     fun studioMix(): Float = if (blendThread?.isAlive == true) studio?.mix ?: 0f else 0f
 
     /** Runs the mid and side stage while it's blending or widening, and stops it, handing the sound back, otherwise. */
     private fun runStereo(): String? {
-        if (blend <= 0f && widen <= 0f && cross <= 0f && !forReverb && studio == null) {
-            stopStage()
+        val idle = blend <= 0f && widen <= 0f && cross <= 0f && !forReverb && (studio == null || studioLeaving)
+        val alive = blendThread?.isAlive == true
+        if (idle && !hold) {
+            // Playing: it goes at the next quiet moment. Already ending on its own, or not running, it goes now.
+            if (alive && !quitting) stopWhenQuiet = true else stopStage()
             return null
         }
+        synchronized(stageLock) { stopWhenQuiet = false }
+        sleeping = false
+        // Ended on its own just as it was wanted again: it's let go, and a new one started.
+        if (quitting) stopStage()
+        quitting = false
         if (blendThread?.isAlive == true) return null
         val ready = java.util.concurrent.CountDownLatch(1)
         var error: String? = null
         blendThread = Thread({
-            runCatching { runBlend { ready.countDown() } }.onFailure {
+            var started = false
+            runCatching { runBlend { started = true; ready.countDown() } }.onFailure {
                 Log.w(TAG, "Stereo stage stopped", it)
                 error = it.cause?.message ?: it.message ?: it.javaClass.simpleName
+                if (started && !stopping) onStageLost?.invoke()
             }
             ready.countDown()
         }, "stereo").apply { start() }
         if (!ready.await(START_TIMEOUT_S, TimeUnit.SECONDS)) return "took too long to start"
+        runCatching { watchForSound() }
         return error
     }
 
@@ -649,6 +841,7 @@ object ShellEngine {
 
         var record: AudioRecord? = null
         var track: AudioTrack? = null
+        var studioSwap: StudioSwap? = null
         try {
             record = policyClass.getMethod("createAudioRecordSink", mix.javaClass).invoke(policy, mix) as AudioRecord
             track = stageTrackOffFastPath(buildStageTrack(format, AudioTrack.PERFORMANCE_MODE_LOW_LATENCY, null), format)
@@ -659,10 +852,12 @@ object ShellEngine {
             stageSession = track.audioSessionId
             framesWritten = 0L
             framesRead = 0L
+            cushion(track)
             stageTrack = track
             stageRecord = record
+            stagePaused = false
             onStarted()
-            val buffer = FloatArray(CHUNK_FRAMES * 2)
+            val buffer = FloatArray(IDLE_READ_FRAMES * 2)
             val stereo = io.github.dragjon.eigentone.dsp.StereoStage(RATE)
             // Paused while there's nothing but silence, so Android and the headphones see nothing playing. Playing
             // silence on kept the Bluetooth stream going, so earbuds took every tap as "pause" and couldn't resume
@@ -671,10 +866,35 @@ object ShellEngine {
             var paused = false
             val stamp = android.media.AudioTimestamp()
             var sinceRouteCheck = 0
+            var underruns = 0
+            val swap = StudioSwap().also { studioSwap = it }
+            val plainDelay = PlainDelay(io.github.dragjon.eigentone.dsp.StudioStream.HEAD)
+            var pausedFrames = 0L
+            // Faded in from the start, as the stage starts mid-song wherever the sound has got to: without it, the
+            // first sound after its cushion was a click.
+            var fadeIn = 0
+            var blendNow = 0f
+            var widenNow = 0f
+            var crossNow = 0f
             while (!Thread.currentThread().isInterrupted) {
-                val n = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                val n = record.read(buffer, 0, if (paused) buffer.size else CHUNK_FRAMES * 2, AudioRecord.READ_BLOCKING)
                 if (n < 0) throw IllegalStateException("capture stopped ($n)")
                 framesRead += n / 2
+                // At a quiet moment, what was let go goes, so nothing is cut short or jumps where it's heard.
+                if (paused || quietFrames >= QUIET_MOMENT_FRAMES) {
+                    if (studioLeaving) synchronized(stageLock) {
+                        if (studioLeaving) {
+                            studio?.close()
+                            studio = null
+                            studioKey = null
+                            studioLeaving = false
+                        }
+                    }
+                    if (stopWhenQuiet && synchronized(stageLock) { stopWhenQuiet.also { if (it) quitting = true } }) break
+                }
+                // Nothing played for a while: it ends, and starts again when an app plays.
+                pausedFrames = if (paused) pausedFrames + n / 2 else 0L
+                if (pausedFrames > SLEEP_AFTER_FRAMES && synchronized(stageLock) { (!stopWhenQuiet).also { if (it) { quitting = true; sleeping = true } } }) break
                 // Android puts the track back on the fast path when the output changes, as from earbuds to the
                 // speaker, so it's looked at again a couple of times a second and moved off it if so.
                 sinceRouteCheck += n / 2
@@ -687,15 +907,58 @@ object ShellEngine {
                             track = moved
                             stageTrack = moved
                             framesWritten = 0L
-                            if (!paused) moved.play()
+                            underruns = 0
+                            if (!paused) {
+                                moved.play()
+                                cushion(moved)
+                            }
                         }
                     }
                 }
-                stereo.process(buffer, n, blend, widen, cross)
+                // Paused, with nothing coming in, there's nothing to make: the effects aren't run on silence, so
+                // with nothing playing the stage costs little more than reading. They ran all day on it, Studio's
+                // convolution and all, which drained the battery in the background (user report, vivo V70).
+                if (paused) {
+                    var coming = false
+                    for (j in 0 until n) if (buffer[j] > SILENT || buffer[j] < -SILENT) { coming = true; break }
+                    if (!coming) continue
+                }
+                // Each moves towards where it's set by at most [EFFECT_GLIDE_PER_FRAME] a frame, so turning one on or
+                // off, or a preset that changes it, is a short fade rather than a step.
+                val glide = EFFECT_GLIDE_PER_FRAME * (n / 2)
+                blendNow = towards(blendNow, blend, glide)
+                widenNow = towards(widenNow, widen, glide)
+                crossNow = towards(crossNow, cross, glide)
+                stereo.process(buffer, n, blendNow, widenNow, crossNow)
                 // Studio last, on what the rest has made, kept from clipping as a convolved peak can rise.
-                studio?.let { s ->
-                    s.process(buffer, n)
-                    for (j in 0 until n) buffer[j] = io.github.dragjon.eigentone.data.RealWidth.softLimit(buffer[j])
+                // The plain sound is always [StudioStream.HEAD] frames late, as late as Studio makes it, so Studio
+                // coming and going never moves it.
+                val s = studio
+                if (s == null) plainDelay.delay(buffer, n) else {
+                    if (!s.primed) s.prime(plainDelay.oldestFirstLeft(), plainDelay.oldestFirstRight())
+                    plainDelay.keep(buffer, n)
+                }
+                swap.playing(s)
+                s?.let { s ->
+                    swap.process(s, buffer, n)
+                    val limit = s.mixed / io.github.dragjon.eigentone.data.RealWidth.LIMIT_FULL_AT
+                    if (limit > 0f) for (j in 0 until n) buffer[j] = io.github.dragjon.eigentone.data.RealWidth.softLimit(buffer[j], limit)
+                }
+                // From the first sound, not the silence before Android hands the stage any.
+                if (fadeIn == 0) {
+                    var heard = false
+                    for (j in 0 until n) if (buffer[j] > SILENT || buffer[j] < -SILENT) { heard = true; break }
+                    if (heard) fadeIn = 1
+                }
+                if (fadeIn in 1 until START_FADE_FRAMES) {
+                    var j = 0
+                    while (j + 1 < n && fadeIn < START_FADE_FRAMES) {
+                        val g = fadeIn.toFloat() / START_FADE_FRAMES
+                        buffer[j] *= g
+                        buffer[j + 1] *= g
+                        fadeIn++
+                        j += 2
+                    }
                 }
                 var loud = false
                 for (j in 0 until n) if (buffer[j] > SILENT || buffer[j] < -SILENT) { loud = true; break }
@@ -704,17 +967,27 @@ object ShellEngine {
                     if (paused) {
                         framesWritten = track!!.playbackHeadPosition.toLong()
                         track!!.play()
+                        // Sound that waited while paused is already its own cushion: only the rest is made up, or
+                        // both together queued over 200 ms, which only delayed it.
+                        cushion(track!!, (CUSHION_FRAMES - backlogFrames(record, stamp)).toInt())
+                        underruns = track!!.underrunCount
                         paused = false
+                        stagePaused = false
                     }
-                } else if (!paused && backlogFrames(record, stamp) > SKIP_SILENCE_ABOVE_FRAMES) {
+                } else if (!paused && backlogFrames(record, stamp) > SKIP_SILENCE_ABOVE_FRAMES &&
+                    framesWritten - (track!!.playbackHeadPosition.toLong() and 0xFFFFFFFFL) > CUSHION_FRAMES
+                ) {
                     // Silence while sound waits behind it, as after a hiccup that left the stage behind: skipped, so
                     // the stage catches up without anything audible lost. The delay would otherwise stay for good.
+                    // Never into the cushion: skipping on emptied the queue in the gap between songs, and the next
+                    // one broke up.
                     quietFrames += n / 2
                     continue
                 } else {
                     quietFrames += n / 2
                     if (!paused && quietFrames > PAUSE_AFTER_FRAMES) {
                         track!!.pause()
+                        stagePaused = true
                         track!!.flush()
                         paused = true
                     }
@@ -722,6 +995,14 @@ object ShellEngine {
                 if (!paused) {
                     track!!.write(buffer, 0, n, AudioTrack.WRITE_BLOCKING)
                     framesWritten += n / 2
+                    val queued = framesWritten - (track!!.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
+                    // Ran dry anyway, after a stall longer than the cushion: that break has been heard, so the
+                    // cushion is put back at once, or it would play on with nothing queued and break up again.
+                    val dry = track!!.underrunCount
+                    if (dry != underruns) {
+                        underruns = dry
+                        cushion(track!!, (CUSHION_FRAMES - queued).toInt())
+                    }
                 }
             }
         } finally {
@@ -735,17 +1016,127 @@ object ShellEngine {
             track?.release()
             runCatching { record?.stop() }
             record?.release()
+            studioSwap?.end(keep = studio)
             // Hands the sound back to the outputs. Android also does this if the process ends.
             runCatching { AudioManager::class.java.getMethod("unregisterAudioPolicy", policyClass).invoke(manager, policy) }
             if (stageRelease === release) stageRelease = null
         }
     }
 
+    /** The last [frames] of the stage's sound, to delay it by as much while Studio is off, and to start Studio from. */
+    private class PlainDelay(val frames: Int) {
+        private val l = FloatArray(frames)
+        private val r = FloatArray(frames)
+        private var at = 0
+
+        /** Delays [n] interleaved samples of [buffer] in place by [frames]. */
+        fun delay(buffer: FloatArray, n: Int) {
+            var i = 0
+            while (i + 1 < n) {
+                val dl = l[at]
+                val dr = r[at]
+                l[at] = buffer[i]
+                r[at] = buffer[i + 1]
+                buffer[i] = dl
+                buffer[i + 1] = dr
+                if (++at == frames) at = 0
+                i += 2
+            }
+        }
+
+        /** Keeps the sound without delaying it, while Studio does. */
+        fun keep(buffer: FloatArray, n: Int) {
+            var i = 0
+            while (i + 1 < n) {
+                l[at] = buffer[i]
+                r[at] = buffer[i + 1]
+                if (++at == frames) at = 0
+                i += 2
+            }
+        }
+
+        fun oldestFirstLeft(): FloatArray = FloatArray(frames) { l[(at + it) % frames] }
+        fun oldestFirstRight(): FloatArray = FloatArray(frames) { r[(at + it) % frames] }
+    }
+
+    /** Fades from one Studio to another, such as between presets with different rooms, and closes the one left behind. */
+    private class StudioSwap {
+        private var current: io.github.dragjon.eigentone.dsp.StudioStream? = null
+        private var leaving: io.github.dragjon.eigentone.dsp.StudioStream? = null
+        private var at = 0
+        private var copy = FloatArray(0)
+
+        /** Says which plays now. One that has faded out already, or that nothing takes over from, has nothing to fade. */
+        fun playing(next: io.github.dragjon.eigentone.dsp.StudioStream?) {
+            val before = current
+            if (next === before) return
+            current = next
+            leaving?.close()
+            leaving = null
+            if (before == null) return
+            if (next == null || before.resting) before.close() else {
+                leaving = before
+                at = 0
+            }
+        }
+
+        /** Runs [now] on [buffer], with the one leaving mixed in while it fades. Both are equally late, so they line up. */
+        fun process(now: io.github.dragjon.eigentone.dsp.StudioStream, buffer: FloatArray, n: Int) {
+            val old = leaving
+            if (old == null) {
+                now.process(buffer, n)
+                return
+            }
+            if (copy.size < n) copy = FloatArray(n)
+            System.arraycopy(buffer, 0, copy, 0, n)
+            now.process(buffer, n)
+            old.process(copy, n)
+            var i = 0
+            while (i + 1 < n) {
+                val g = if (at >= SWAP_FRAMES) 1f else (0.5 - 0.5 * kotlin.math.cos(Math.PI * at++ / SWAP_FRAMES)).toFloat()
+                buffer[i] = copy[i] + (buffer[i] - copy[i]) * g
+                buffer[i + 1] = copy[i + 1] + (buffer[i + 1] - copy[i + 1]) * g
+                i += 2
+            }
+            if (at >= SWAP_FRAMES) {
+                old.close()
+                leaving = null
+            }
+        }
+
+        /** The stage has ended: closes what it was fading, and what it played unless that's [keep], still wanted. */
+        fun end(keep: io.github.dragjon.eigentone.dsp.StudioStream?) {
+            leaving?.close()
+            leaving = null
+            current?.let { if (it !== keep) it.close() }
+            current = null
+        }
+
+        private companion object {
+            /** About 85 ms at 48 kHz. */
+            const val SWAP_FRAMES = 4096
+        }
+    }
+
+    private fun towards(now: Float, to: Float, by: Float): Float = if (to > now) minOf(to, now + by) else maxOf(to, now - by)
+
+    private val cushionSilence = FloatArray(CUSHION_FRAMES * 2)
+
+    /** Queues [frames] of silence on [track], the whole cushion unless told less, counted as written. */
+    private fun cushion(track: AudioTrack, frames: Int = CUSHION_FRAMES) {
+        val size = frames.coerceIn(0, CUSHION_FRAMES) * 2
+        val written = track.write(cushionSilence, 0, size, AudioTrack.WRITE_NON_BLOCKING)
+        if (written > 0) framesWritten += written / 2
+    }
+
     /** The stage's playback, asking Android for [mode], on [session] if given so effects on it stay attached. */
     private fun buildStageTrack(format: AudioFormat, mode: Int, session: Int?): AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         .setAudioFormat(format)
-        .setBufferSizeInBytes(AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT))
+        // Room for the cushion and more, so writing it never waits. At the smallest size Android allows, a cushion
+        // filled it and held the stage up while the capture overflowed, and with none, about 5 ms was queued and
+        // any small delay on the phone broke the sound up (user report, Galaxy A54 over Bluetooth).
+        .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT), TRACK_BUFFER_FRAMES * 8))
         .setPerformanceMode(mode)
         .setTransferMode(AudioTrack.MODE_STREAM)
         .apply { if (session != null) setSessionId(session) }

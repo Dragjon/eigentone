@@ -67,8 +67,10 @@ fun HearingScreen(onClose: () -> Unit) {
 
     val testProgress = remember(answers, step) { if (step == HearingStep.TONES) test.progress else null }
 
-    DisposableEffect(step) {
-        val testing = step == HearingStep.TONES
+    // Only while it's on screen, or leaving the app here left the music without its EQ.
+    val onScreen = rememberOnScreen()
+    DisposableEffect(step, onScreen) {
+        val testing = step == HearingStep.TONES && onScreen
         Repo.hearingCheckRunning.value = testing
         if (testing) player.begin()
         onDispose {
@@ -93,10 +95,11 @@ fun HearingScreen(onClose: () -> Unit) {
         when (shown) {
             HearingStep.INTRO -> Intro(onStart = { step = HearingStep.TONES })
             HearingStep.TONES -> {
-                LaunchedEffect(answers, replays) {
+                LaunchedEffect(answers, replays, onScreen) {
                     phase = TonePhase.WAITING
+                    if (!onScreen) return@LaunchedEffect
                     // A short pause, so a tone can't be mistaken for the sound of the tap.
-                    kotlinx.coroutines.delay(TONE_GAP_MS)
+                    kotlinx.coroutines.delay(TONE_GAP_MS + kotlin.random.Random.nextLong(TONE_GAP_SPREAD_MS))
                     val hz = test.hz ?: return@LaunchedEffect
                     if (!player.play(hz, test.levelDb, test.ear!!)) {
                         phase = TonePhase.FAILED
@@ -104,7 +107,8 @@ fun HearingScreen(onClose: () -> Unit) {
                     }
                     phase = TonePhase.PLAYING
                     kotlinx.coroutines.delay(TonePlayer.TONE_MS)
-                    phase = TonePhase.ASKING
+                    // One cut short by a call or another app isn't asked about, as "not heard" would count against the ear.
+                    phase = if (player.interrupted) TonePhase.FAILED else TonePhase.ASKING
                 }
                 Tones(
                     test = test,
@@ -128,7 +132,12 @@ fun HearingScreen(onClose: () -> Unit) {
                             step = HearingStep.RESULT
                         }
                     },
-                    onCancel = onClose,
+                    onUndo = {
+                        player.stop()
+                        test.undo()
+                        answers--
+                    },
+                    onCancel = ::back,
                 )
             }
             HearingStep.RESULT -> result?.let { Result(it, onClose) }
@@ -169,6 +178,7 @@ private fun Tones(
     phase: TonePhase,
     onPlayAgain: () -> Unit,
     onAnswer: (Boolean) -> Unit,
+    onUndo: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val ear = test.ear ?: return
@@ -217,7 +227,7 @@ private fun Tones(
     ) { Text(stringResource(R.string.ui_i_didn_t_hear_it)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onPlayAgain, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_play_again)) }
-        TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_stop)) }
+        UndoOrStop(canUndo = answers > 0, onUndo = onUndo, onStop = onCancel)
     }
 }
 
@@ -315,7 +325,7 @@ private fun Result(result: HearingResult, onClose: () -> Unit) {
             FilledTonalButton(
                 enabled = !earsApplied,
                 onClick = {
-                    Repo.update { it.copy(earCorrections = it.earCorrections + (output.key to ears)) }
+                    Repo.updateDevice { it.copy(earCorrections = it.earCorrections + (output.key to ears)) }
                     earsApplied = true
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -368,3 +378,6 @@ fun earsCloseNote(result: HearingResult): String {
 private const val HEARING_GRAPH_RANGE_DB = 20.0
 private const val NAME = "My hearing"
 private const val TONE_GAP_MS = 400L
+
+/** The wait varies by up to this much, so a tone can't be guessed from its timing. */
+private const val TONE_GAP_SPREAD_MS = 900L

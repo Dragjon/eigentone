@@ -7,7 +7,8 @@ enum class Ear(val label: String) { LEFT("left"), RIGHT("right") }
 
 /**
  * A quick listening check that finds how quiet a tone can be before each ear stops hearing it, using
- * the common "down 10, up 5" method. Levels are relative to full scale and the phone's volume, so they
+ * the common "down 10, up 5" method: the quietest level heard twice while coming up from silence, so one lucky guess
+ * can't set it. Levels are relative to full scale and the phone's volume, so they
  * only mean something compared with each other. It isn't a hearing test in the medical sense.
  */
 class HearingTest(
@@ -19,9 +20,36 @@ class HearingTest(
     private var stepIndex = 0
     private var level = START_DB
     private var quietestHeard: Double? = null
+
+    /** The levels heard on the way up, after a miss, which are the ones that count. */
+    private val heardRising = mutableListOf<Double>()
+    private var missedLast = false
     private var misses = 0
     private var answersThisStep = 0
     private val thresholds = mutableMapOf<Pair<Ear, Double>, Double>()
+
+    /** Everything an answer can change, kept before each one so it can be taken back. */
+    private class Past(
+        val step: Int, val level: Double, val quietest: Double?, val rising: List<Double>,
+        val missedLast: Boolean, val misses: Int, val answers: Int, val thresholds: Map<Pair<Ear, Double>, Double>,
+    )
+
+    private val past = ArrayDeque<Past>()
+
+    /** Takes back the last answer, so its tone is played again, even one that finished an ear or a frequency. */
+    fun undo() {
+        val was = past.removeLastOrNull() ?: return
+        stepIndex = was.step
+        level = was.level
+        quietestHeard = was.quietest
+        heardRising.clear()
+        heardRising += was.rising
+        missedLast = was.missedLast
+        misses = was.misses
+        answersThisStep = was.answers
+        thresholds.clear()
+        thresholds += was.thresholds
+    }
 
     val isDone: Boolean get() = stepIndex >= steps.size
     val ear: Ear? get() = steps.getOrNull(stepIndex)?.ear
@@ -40,23 +68,30 @@ class HearingTest(
 
     fun answer(heard: Boolean) {
         val step = steps.getOrNull(stepIndex) ?: return
+        past.addLast(Past(stepIndex, level, quietestHeard, heardRising.toList(), missedLast, misses, answersThisStep, thresholds.toMap()))
         answersThisStep++
-        val atFloor = heard && level <= FLOOR_DB
+        val played = level
         if (heard) {
             quietestHeard = minOf(quietestHeard ?: level, level)
+            if (missedLast || level <= FLOOR_DB) heardRising += level
             misses = 0
             level = (level - STEP_DOWN_DB).coerceAtLeast(FLOOR_DB)
         } else {
             misses++
             level = (level + STEP_UP_DB).coerceAtMost(CEILING_DB)
         }
-        val heardThenLost = quietestHeard != null && misses >= MISSES_TO_FINISH
+        missedLast = !heard
+        val heardTwice = heard && heardRising.count { it == played } >= TIMES_HEARD
         val outOfRange = !heard && quietestHeard == null && misses >= MISSES_TO_GIVE_UP
-        if (heardThenLost || atFloor || outOfRange || answersThisStep >= MAX_ANSWERS) {
-            thresholds[step.ear to step.hz] = quietestHeard ?: CEILING_DB
+        if (heardTwice || outOfRange || answersThisStep >= MAX_ANSWERS) {
+            // Answers too uneven to settle leave the middle of what was heard on the way up.
+            thresholds[step.ear to step.hz] =
+                if (heardTwice) played else heardRising.sorted().let { it.getOrNull(it.size / 2) } ?: quietestHeard ?: CEILING_DB
             stepIndex++
             level = START_DB
             quietestHeard = null
+            heardRising.clear()
+            missedLast = false
             misses = 0
             answersThisStep = 0
         }
@@ -75,9 +110,9 @@ class HearingTest(
         const val FLOOR_DB = -90.0
         private const val STEP_DOWN_DB = 10.0
         private const val STEP_UP_DB = 5.0
-        private const val MISSES_TO_FINISH = 2
+        private const val TIMES_HEARD = 2
         private const val MISSES_TO_GIVE_UP = 6
-        private const val MAX_ANSWERS = 14
+        private const val MAX_ANSWERS = 18
     }
 }
 
@@ -115,12 +150,16 @@ data class HearingResult(val thresholds: Map<Ear, Map<Double, Double>>) {
 
     /**
      * A gentle curve that lifts the frequencies heard least well, relative to the listener's own
-     * typical level. It only corrects half the difference, because full correction sounds unnatural.
+     * typical level and to how well a normal ear hears each one ([EqualLoudness.thresholdDb]). Without that, an ear
+     * with nothing wrong was given up to 4.5 dB of lift in the bass and top, and a cut around 4 kHz. It only corrects half the difference, because full correction sounds unnatural.
      * The Bluetooth earbuds' own tuning is part of the measurement, so this suits those earbuds.
      */
     fun shapePoints(): List<ShapePoint> {
         val frequencies = thresholds.values.first().keys.sorted()
-        val averages = frequencies.map { hz -> thresholds.values.map { it.getValue(hz) }.average() }
+        // Nothing heard, or everything at the quietest there is, says nothing about one frequency against another.
+        val all = thresholds.values.flatMap { it.values }
+        if (all.all { it >= HearingTest.CEILING_DB } || all.all { it <= HearingTest.FLOOR_DB }) return frequencies.map { ShapePoint(it, 0.0) }
+        val averages = frequencies.map { hz -> thresholds.values.map { it.getValue(hz) }.average() - EqualLoudness.thresholdDb(hz) }
         val typical = averages.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
         return frequencies.zip(averages).map { (hz, level) ->
             ShapePoint(hz, (((level - typical) * CORRECTION).coerceIn(-MAX_LIFT_DB, MAX_LIFT_DB) * 2).let { kotlin.math.round(it) / 2 })
@@ -138,14 +177,15 @@ data class HearingResult(val thresholds: Map<Ear, Map<Double, Double>>) {
     fun earCorrectionIsRecommended(): Boolean = largestEarDifferenceDb() >= MIN_EAR_DIFFERENCE_DB
 
     /**
-     * Each ear's results compared with the listener's typical level, for showing side by side. Lower
+     * Each ear's results compared with the listener's typical level and a normal ear's, for showing side by side. Lower
      * means that ear needed a louder tone, as on an audiogram. Uses the same form as a correction, so it
      * draws the same way.
      */
     fun earLevels(): EarCorrection {
-        val all = thresholds.values.flatMap { it.values }.sorted()
+        fun level(hz: Double, level: Double) = level - EqualLoudness.thresholdDb(hz)
+        val all = thresholds.values.flatMap { ear -> ear.map { (hz, db) -> level(hz, db) } }.sorted()
         val typical = if (all.isEmpty()) 0.0 else (all[(all.size - 1) / 2] + all[all.size / 2]) / 2
-        fun points(ear: Ear) = thresholds[ear].orEmpty().toSortedMap().map { (hz, level) -> ShapePoint(hz, typical - level) }
+        fun points(ear: Ear) = thresholds[ear].orEmpty().toSortedMap().map { (hz, db) -> ShapePoint(hz, kotlin.math.round((typical - level(hz, db)) * 2) / 2) }
         return EarCorrection(left = points(Ear.LEFT), right = points(Ear.RIGHT))
     }
 

@@ -19,11 +19,17 @@ import kotlin.math.sqrt
  *
  * A-weighting is what every hearing-safety limit uses (WHO-ITU H.870, IEC 62368-1, EN 50332), because it tracks the
  * risk: the ear canal resonates at about 2 to 4 kHz and the cochlea there is the most easily damaged, while deep bass
- * counts far less, about 26 dB less at 50 Hz. The weekly allowance follows H.870's standard mode: 80 dBA for 40 hours,
+ * counts far less, about 30 dB less at 50 Hz. The weekly allowance follows H.870's standard mode: 80 dBA for 40 hours,
  * halving for every 3 dB louder. Pure, so it can be tested.
  */
 object SafeVolume {
     const val SAFE_DBA = 80.0
+
+    /** H.870's mode for children, who it asks to be kept to a third of the sound. */
+    const val KIDS_SAFE_DBA = 75.0
+
+    /** How far past the safe level it starts warning. */
+    const val WARN_ABOVE_DB = 5.0
 
     /** Where it starts warning: the EU's default limit for players, which warn before going past it. */
     const val LOUD_DBA = 85.0
@@ -42,12 +48,12 @@ object SafeVolume {
      */
     fun levelDb(fullDba: Double, attenuationDb: Double, soundDb: Double): Double = fullDba - attenuationDb.coerceAtLeast(0.0) + soundDb
 
-    /** How many hours a week [levelDb] is safe for. */
-    fun weeklyHours(levelDb: Double): Double = SAFE_WEEK_HOURS / 2.0.pow((levelDb - SAFE_DBA) / HALVING_DB)
+    /** How many hours a week [levelDb] is safe for, where [safeDba] is safe for 40. */
+    fun weeklyHours(levelDb: Double, safeDba: Double = SAFE_DBA): Double = SAFE_WEEK_HOURS / 2.0.pow((levelDb - safeDba) / HALVING_DB)
 
-    fun zone(levelDb: Double): Zone = when {
-        levelDb >= LOUD_DBA -> Zone.LOUD
-        levelDb >= SAFE_DBA -> Zone.CAREFUL
+    fun zone(levelDb: Double, safeDba: Double = SAFE_DBA): Zone = when {
+        levelDb >= safeDba + WARN_ABOVE_DB -> Zone.LOUD
+        levelDb >= safeDba -> Zone.CAREFUL
         else -> Zone.SAFE
     }
 

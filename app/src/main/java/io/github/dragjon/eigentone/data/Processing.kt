@@ -399,13 +399,19 @@ object Processing {
         )
     }
 
-    /** Approximate perceived level change, using A-weighted pink noise as a stand-in for music. */
+    /**
+     * Approximate perceived level change, using K-weighted pink noise as a stand-in for music, as ITU-R BS.1770
+     * measures programme loudness. A-weighting was used before. It counts 63 Hz 26 dB down, where music at listening
+     * level is only about 3 dB down, so a bass boost was barely turned down to match. The side with more bass played
+     * louder, and "louder sounds better" steered every comparison: a listener who always picked the louder side got
+     * +5 dB of bass and a 5 dB scooped middle from Refine my sound (user report of poor results).
+     */
     fun estimatedLoudnessDb(filters: List<Filter>, inputDb: Double, compressor: Compressor = Compressor()): Double {
         var weighted = 0.0
         var total = 0.0
         for (i in 0..LOUDNESS_STEPS) {
             val freq = Eq.logFreq(i.toDouble() / LOUDNESS_STEPS)
-            val weight = 10.0.pow(aWeightDb(freq) / 10)
+            val weight = K_WEIGHTS[i]
             val level = Eq.curveDb(filters, freq) + inputDb
             weighted += weight * 10.0.pow((level + Dynamics.gainDb(compressor, freq, level)) / 10)
             total += weight
@@ -413,7 +419,27 @@ object Processing {
         return 10 * log10(weighted / total)
     }
 
-    /** How much the ear counts each frequency for loudness and for hearing risk, in dB: A-weighting, IEC 61672. */
+    /** K-weighting, in dB, at [f]: ITU-R BS.1770's two filters, as specified at 48 kHz. */
+    fun kWeightDb(f: Double): Double {
+        fun biquadDb(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double): Double {
+            val w = 2 * Math.PI * f / 48000.0
+            val c1 = kotlin.math.cos(w)
+            val c2 = kotlin.math.cos(2 * w)
+            val s1 = kotlin.math.sin(w)
+            val s2 = kotlin.math.sin(2 * w)
+            val num = (b0 + b1 * c1 + b2 * c2).pow(2) + (b1 * s1 + b2 * s2).pow(2)
+            val den = (1 + a1 * c1 + a2 * c2).pow(2) + (a1 * s1 + a2 * s2).pow(2)
+            return 10 * log10(num / den)
+        }
+        return biquadDb(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585) +
+            biquadDb(1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621)
+    }
+
+    private val K_WEIGHTS: DoubleArray by lazy {
+        DoubleArray(LOUDNESS_STEPS + 1) { i -> 10.0.pow(kWeightDb(Eq.logFreq(i.toDouble() / LOUDNESS_STEPS)) / 10) }
+    }
+
+    /** How much the ear counts each frequency for hearing risk, in dB: A-weighting, IEC 61672, as dBA limits use. */
     fun aWeightDb(f: Double): Double {
         val f2 = f * f
         val numerator = 12194.0 * 12194.0 * f2 * f2

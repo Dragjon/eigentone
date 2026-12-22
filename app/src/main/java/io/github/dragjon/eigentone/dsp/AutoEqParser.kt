@@ -1,6 +1,8 @@
 package io.github.dragjon.eigentone.dsp
 
 import java.util.Locale
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 data class ParsedEq(val preampDb: Double, val filters: List<Filter>)
 
@@ -9,9 +11,10 @@ object AutoEqParser {
     const val MAX_FILTERS = 20
 
     private val preampRegex = Regex("""^\s*Preamp:\s*([-+]?[\d.,]+)\s*dB""", RegexOption.IGNORE_CASE)
+    private val channelRegex = Regex("""^\s*Channel:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val filterRegex = Regex(
         """^\s*Filter(?:\s+\d+)?:\s*(ON|OFF)\s+(PK|PEQ|LSC|LS|HSC|HS|LPQ|LP|HPQ|HP|NO|BP)(?:\s+\d+\s*dB)?\s+Fc\s+([\d.,]+)\s*Hz""" +
-            """(?:\s+Gain\s+([-+]?[\d.,]+)\s*dB)?(?:\s+Q\s+([\d.,]+))?""",
+            """(?:\s+Gain\s+([-+]?[\d.,]+)\s*dB)?(?:\s+(?:Q\s+([\d.,]+)|BW\s+Oct\s+([\d.,]+)))?""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -62,10 +65,18 @@ object AutoEqParser {
     fun parse(text: String): ParsedEq? {
         var preamp = 0.0
         val filters = mutableListOf<Filter>()
+        var channel = FilterChannel.BOTH
         for (line in text.lineSequence()) {
+            channelRegex.find(line)?.let {
+                channel = when (it.groupValues[1].uppercase()) {
+                    "L" -> FilterChannel.LEFT
+                    "R" -> FilterChannel.RIGHT
+                    else -> FilterChannel.BOTH
+                }
+            }
             preampRegex.find(line)?.let { preamp = (number(it.groupValues[1]) ?: preamp).coerceIn(-MAX_IMPORT_GAIN, MAX_IMPORT_GAIN) }
             val m = filterRegex.find(line) ?: continue
-            if (filters.size == MAX_FILTERS) break
+            if (filters.size == MAX_LINES) break
             val type = when (m.groupValues[2].uppercase()) {
                 "PK", "PEQ" -> FilterType.BELL
                 "LSC", "LS" -> FilterType.LOW_SHELF
@@ -75,28 +86,39 @@ object AutoEqParser {
                 "BP" -> FilterType.BAND_PASS
                 else -> FilterType.HIGH_PASS
             }
-            val freq = number(m.groupValues[3]) ?: continue
+            val freq = number(m.groupValues[3], thousands = true) ?: continue
             filters += Filter(
                 id = filters.size + 1,
                 type = type,
                 freq = freq.coerceIn(Eq.MIN_FREQ, Eq.MAX_FREQ),
                 gainDb = (number(m.groupValues[4]) ?: 0.0).coerceIn(-MAX_IMPORT_GAIN, MAX_IMPORT_GAIN),
-                q = (number(m.groupValues[5]) ?: DEFAULT_Q).coerceIn(Eq.MIN_Q, Eq.MAX_Q),
+                q = (number(m.groupValues[5]) ?: number(m.groupValues[6])?.let(::qOfOctaves) ?: DEFAULT_Q).coerceIn(Eq.MIN_Q, Eq.MAX_Q),
                 enabled = m.groupValues[1].equals("ON", ignoreCase = true),
+                channel = channel,
             )
         }
-        return if (filters.isEmpty()) null else ParsedEq(preamp, filters)
+        // Filters that are off make no sound, so they're the first to go when there are more than fit.
+        val fits = if (filters.size > MAX_FILTERS) filters.filter { it.enabled } else filters
+        val kept = fits.take(MAX_FILTERS).mapIndexed { i, f -> f.copy(id = i + 1) }
+        return if (kept.isEmpty()) null else ParsedEq(preamp, kept)
     }
+
+    /** The Q of a filter as wide as [octaves], which Equalizer APO's files may give instead. */
+    private fun qOfOctaves(octaves: Double): Double? =
+        if (octaves <= 0.0) null else 2.0.pow(octaves).let { sqrt(it) / (it - 1) }
 
     /**
-     * Reads a number written either way: a comma before exactly three digits groups thousands, as in
-     * "1,000", and any other comma is a decimal point, as files saved in many languages write "105,5".
+     * Reads a number written either way: a comma is a decimal point, as files saved in many languages write "105,5",
+     * except in a frequency before exactly three digits, where it groups [thousands], as in "1,000". Only a frequency
+     * is ever that large: a Q of "1,414" was read as 1414.
      */
-    private fun number(text: String): Double? {
-        val thousands = Regex("""^\d{1,3}(,\d{3})+(\.\d+)?$""").matches(text)
-        return (if (thousands) text.replace(",", "") else text.replace(',', '.')).toDoubleOrNull()
+    private fun number(text: String, thousands: Boolean = false): Double? {
+        val grouped = thousands && Regex("""^\d{1,3}(,\d{3})+(\.\d+)?$""").matches(text)
+        return (if (grouped) text.replace(",", "") else text.replace(',', '.')).toDoubleOrNull()
     }
 
+    /** Far more lines than any real file has, so a hostile one can't fill the memory. */
+    private const val MAX_LINES = 500
     private const val DEFAULT_Q = 0.71
 
     /**

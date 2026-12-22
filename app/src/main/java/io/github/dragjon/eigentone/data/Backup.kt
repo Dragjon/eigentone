@@ -17,11 +17,12 @@ data class Backup(
     val appProfiles: Map<String, String> = emptyMap(),
     val codecChoices: Map<String, String> = emptyMap(),
     val appVolumes: Map<String, Double> = emptyMap(),
-    val evenOutApps: Boolean = false,
+    // Null in a backup from before it existed, which leaves it as it is.
+    val evenOutApps: Boolean? = null,
     val evenOutLeftOut: Set<String> = emptySet(),
     val studioRooms: List<StudioRoom> = emptyList(),
-    val videoInSync: Boolean = true,
-    val gamesInSync: Boolean = true,
+    val videoInSync: Boolean? = null,
+    val gamesInSync: Boolean? = null,
     val earCorrections: Map<String, EarCorrection> = emptyMap(),
     val hearings: Map<String, HearingRecord> = emptyMap(),
     val earCorrection: EarCorrection? = null,
@@ -38,7 +39,7 @@ object BackupCodec {
     private const val MAX_EAR_DB = 6.0
     private const val MAX_HEARING_DB = 120.0
 
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true; prettyPrint = true }
 
     fun encode(state: AppState): String = json.encodeToString(
         Backup.serializer(),
@@ -98,10 +99,10 @@ object BackupCodec {
             appProfiles = state.appProfiles + backup.appProfiles.filterValues { it in known },
             codecChoices = state.codecChoices + backup.codecChoices.filterValues { BtCodec.Choice.parse(it) != null },
             appVolumes = state.appVolumes + backup.appVolumes.filterValues { it.isFinite() }.mapValues { AppVolumes.clamp(it.value) },
-            evenOutApps = backup.evenOutApps,
+            evenOutApps = backup.evenOutApps ?: state.evenOutApps,
             evenOutLeftOut = state.evenOutLeftOut + backup.evenOutLeftOut,
-            videoInSync = backup.videoInSync,
-            gamesInSync = backup.gamesInSync,
+            videoInSync = backup.videoInSync ?: state.videoInSync,
+            gamesInSync = backup.gamesInSync ?: state.gamesInSync,
             // Added to what's here, without repeats, and only rooms whose design reads.
             studioRooms = (state.studioRooms + backup.studioRooms.filter { Studio.valid(it.design) && it.design.startsWith(Studio.DESIGN) }
                 .map { it.copy(name = it.name.take(60)) }).distinctBy { it.id }.take(200),
@@ -111,6 +112,33 @@ object BackupCodec {
             hearing = backup.hearing ?: state.hearing,
             compressor = backup.compressor ?: state.compressor,
         ).withLegacyCompressorMoved().withRetiredBuiltInsKept()
+    }
+
+    /** [now] without what restoring changed between [before] and [after], keeping presets and shapes made since. */
+    fun unmerge(now: AppState, before: AppState, after: AppState): AppState {
+        val presetsThen = after.presets.map { it.id }.toSet()
+        val shapesThen = after.customShapes.map { it.id }.toSet()
+        return now.copy(
+            presets = before.presets + now.presets.filter { it.id !in presetsThen },
+            current = if (now.current == after.current) before.current else now.current,
+            customShapes = before.customShapes + now.customShapes.filter { it.id !in shapesThen },
+            outputProfiles = before.outputProfiles,
+            favorites = before.favorites,
+            favoriteShapes = before.favoriteShapes,
+            appProfiles = before.appProfiles,
+            codecChoices = before.codecChoices,
+            appVolumes = before.appVolumes,
+            evenOutApps = before.evenOutApps,
+            evenOutLeftOut = before.evenOutLeftOut,
+            videoInSync = before.videoInSync,
+            gamesInSync = before.gamesInSync,
+            studioRooms = before.studioRooms,
+            earCorrections = before.earCorrections,
+            hearings = before.hearings,
+            earCorrection = before.earCorrection,
+            hearing = before.hearing,
+            compressor = before.compressor,
+        )
     }
 
     private fun sanitise(ears: EarCorrection) =

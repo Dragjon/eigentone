@@ -74,7 +74,7 @@ fun BluetoothCodecSection(state: AppState, outputKey: String) {
         CodecRow(
             chosen = choice?.type,
             options = (offered + listOfNotNull(choice?.type, now?.type)).distinct(),
-            detail = detail,
+            detail = shellDetail(detail),
             onOpen = { openEffect("Shell") },
         ) { type ->
             // Balanced, as Best breaks up on many earbuds (tested on soundcore Liberty 5), and a choice of LDAC

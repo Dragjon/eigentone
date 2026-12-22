@@ -975,8 +975,9 @@ fun ValueTrack(
                     val drag = if (onHandle) {
                         awaitHorizontalTouchSlopOrCancellation(down.id) { event, _ -> event.consume() }
                     } else {
-                        // Off the handle, only a tap counts, which a double tap uses to reset.
-                        waitForUpOrCancellation()
+                        // Off the handle, only a tap counts, which a double tap uses to reset. A sideways drag is taken
+                        // and does nothing, so missing the handle can't swipe the page the slider is on instead.
+                        if (awaitHorizontalTouchSlopOrCancellation(down.id) { event, _ -> event.consume() } != null) return@awaitEachGesture
                         null
                     }
                     if (drag == null) {

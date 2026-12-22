@@ -53,6 +53,7 @@ fun MeasurementCompare(options: List<CatalogEntry>, onDismiss: () -> Unit, onCho
     var selected by remember { mutableIntStateOf(WHAT_I_HAD) }
     var kept by remember { mutableStateOf(false) }
 
+    KeepSavedSound(before)
     DisposableEffect(Unit) {
         Repo.comparing.value = true
         onDispose {
@@ -103,6 +104,7 @@ fun MeasurementCompare(options: List<CatalogEntry>, onDismiss: () -> Unit, onCho
                             style = MaterialTheme.typography.bodyMedium,
                             color = Palette.TextDim,
                         )
+                        SilentNow()
                         NothingPlayingHint()
                         val labels = AutoEqCatalog.measurementLabels(profiles.map { it.first })
                         profiles.forEachIndexed { index, _ ->

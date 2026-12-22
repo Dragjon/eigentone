@@ -7,7 +7,66 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 > [!NOTE]
 > Every release is a pre-release until the first official one.
 
-**Releases:** [0.46.0](#0460) · [0.45.0](#0450) · [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
+**Releases:** [0.47.0](#0470) · [0.46.0](#0460) · [0.45.0](#0450) · [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
+
+## 0.47.0
+
+**Smoother, longer-lasting and more accurate.** Changing presets no longer clicks or breaks up, shell access no longer drains the battery with nothing playing, bass lands where the curve puts it, and the listening tests have been reworked after a full review of the app against published research.
+
+**New:**
+
+- **Swipe between filters.** In the parametric EQ, swipe the filter's panel left for the next filter and right for the one before. The next one slides in beside it, following your finger. The arrows still work, and sliders keep their own drags.
+- **Per-app presets are set up like a device's.** Add an app, from those played lately or any on the phone, then choose its preset. The sound in use no longer has to change first, which with a device's preset replaced it, or doubled it when layered. When an app without a preset plays, the device's preset comes back, rather than the last app's staying on.
+- **Undo one answer in a listening test.** Find my sound, Refine my sound, the hearing check and Find peaks for me now have Undo, which goes back a question, and Stop, which asks before it ends the test. Before, a wrong tap meant starting again.
+- **Clearer listening tools.** In the frequency sweep, Compare with nearby notes now sits under the marking buttons as Not sure?, and while comparing, the buttons say Your spot is louder or Your spot is quieter, with a line naming the note playing. Find peaks for me asks whether a note is Louder, Same or Quieter than the one beside it, rather than whether it stands out.
+- **Shell access says Ready when everything works.** "Not running, and not needed" read as if setting it up had been pointless, when it's the best state, with everything working and wireless debugging off.
+- **Keep video in sync and Keep games in sync moved to Settings, in their own Video and games section.** They apply to every preset, so they no longer sit among the preset's own effects.
+- **Low latency moved to Settings, under Video and games**, next to the switches that keep video and games in sync, as all three are about delay.
+- **Every section in Settings folds now**, with a line saying what's inside. Video and games and Controls stood open among the rest.
+- **A calmer ring on Safe volume's graph.** The ring round the dot twitched with every small rise. It now rests small and faint, and opens only when the music jumps well above its recent level. Its colour is a true softer shade of the dot's in every theme, where it had looked brighter than the dot, or shifted in hue.
+- **Safe volume's switch is the only thing that turns its graph on.** Turning on the live analyser used to turn it on too.
+- **Our research is in the docs.** [Everything looked up, measured and tried](docs/research/README.md) while building Eigentone, with sources and how sure each finding is.
+
+**Shell access and battery:**
+
+- **Far less battery used with nothing playing.** With Mono, width, crossfeed, Studio or reverb on through shell access, Eigentone kept running them on silence and woke the phone 200 times a second, all night, so it never slept. Now, with nothing playing, it doesn't run the effects, and wakes the phone about a quarter as often. The Device tab's volume row also kept checking the volume 4 times a second after the app was closed, and so did the service whenever the volume sat between Android's steps. The row now stops when you leave, and the service waits for Android to say the volume changed.
+- **No more breakups at the start of a song, or now and then mid-song.** With Mono, width, crossfeed, Studio or reverb on through shell access, Eigentone kept only about 5 ms of sound ready to play, and the short stall when an app ends one song and starts the next broke the sound up on any Bluetooth codec. It now keeps 100 ms ready, over twice the longest stall measured, and its playback is no longer paused in the gap between songs.
+- **No more hiccups switching to a preset with Studio, width, crossfeed, Mono or reverb.** Each switch started Eigentone's stage, and Android restarted the playing app's sound to send it there, a burst of hiccups. While any preset uses one of these effects, the stage now stays set up, playing the plain sound on presets that don't, and ends a minute after nothing plays, starting again as an app plays. Without such a preset it isn't run at all. Switching away no longer skips either, as the stage hands the sound back only at a quiet moment.
+- **Shell access effects now add about 200 ms**, up from about 90 ms, as more sound is kept ready so it doesn't break up. Music isn't affected. For video and games, use Keep video in sync and Keep games in sync in Settings.
+- **Turning Eigentone off left shell access running**, and it didn't start again after Android's audio restarted. Both are fixed. Eigentone also returns to shaping every app after a failed start, rather than staying in per-app mode.
+- **Less work while the app is open with music playing.** Each reading from the analyser drew the whole screen twice, the graph laid out its labels again every time, and the Safe volume graph and the Audio chain's moving beads kept going behind other tabs. Each reading now draws once, and only what moved is redrawn.
+
+**Sound:**
+
+- **No click on changing preset or using Bypass.** With the phone's Surround in a preset, each change added or removed it and made the whole EQ again to go in front of it, mid-song. It now stays in place, switched off until it's wanted. Studio's room was fed the song at full from its first moment, and answered with a click each time it came on. It's now eased in, and one room fades into another. The compressor, tamers and dynamic filters fade out before their ranges move, as Android forgets how loud every range is when one moves, and the tamers and dynamic filters now fade in like everything else. Bypass no longer switches Android's effect off, which skipped a moment of sound.
+- **Smoother changes of sound.** A preset change, Bypass, night mode and the volume trim glide over about 150 ms instead of jumping in 4 dB steps. Mono, width and crossfeed fade in and out, and Studio fades its room in and out rather than cutting it dead. The EQ still switches at once for comparisons and the hearing check.
+- **Bypass, a new preset and every A/B comparison changed the level twice**, about 90 ms apart, with Studio, width, crossfeed, Mono or reverb on through shell access. The EQ now waits for the sound shell access has already queued, so both change together, and shell access keeps its sound path for a while after its last effect goes off. Find my sound, Refine my sound and Compare presets are covered too. Eigentone's own test tones don't pass through it, so they still switch at once.
+- **Bass plays where the curve puts it.** Android's EQ works in steps about 47 Hz apart in the bass (94 Hz with Low latency), and Eigentone gave each step the gain for a frequency about half a step too low. A bass shelf reached too high, by up to about 1.5 dB around 125 Hz, and a high pass at 40 Hz took several dB too much from 60 Hz. Each step now gets the gain that brings the sound closest to your curve, with no extra access needed. Presets with bass changes will sound a little different, and closer to what the graph shows. A very narrow bass filter, such as Q 4 at 60 Hz, is still finer than Android can play.
+- **Crossfeed could clip**, by up to 2.3 dB with sound panned hard to one side. **Bass character** beside night mode or the compressor only turned the bass down. Both now sound as they should.
+- **One refused setting could stop the whole EQ.** If a phone wouldn't take the limiter or compressor, everything after it was skipped, which could leave the EQ off (issue #6). The EQ now plays without that part, and the status says which one was refused.
+- **The EQ was made again a moment after each start**, which could be heard as a break in the music.
+
+**Listening tests and measuring:**
+
+- **Refine my sound gives better results.** Its loudness matching counted deep bass far too little, so the side with more bass played up to 1.5 dB louder and usually won, building up bass and scooping the middle whatever you liked. It now matches loudness as broadcasters measure it (ITU-R BS.1770), which also makes level-matched Bypass and Find my sound fairer. It also expects tastes to differ mostly in bass and treble, as listening research finds, rather than each octave on its own, and allows that some answers are guesses. On simulated listeners with typical tastes, results land about twice as close, and answers with no real preference behind them give a much smaller change.
+- **Find my sound's A and B could sound the same.** Each answer halved the gap, so later questions were a dB or so apart, and bass only differed below 100 Hz, which earbuds and phone speakers barely play. The two sides now stay 4 dB apart on every question, and its bass reaches up to 160 Hz.
+- **Find my sound is blind and more exact.** A always meant less bass, vocals or treble, and the last comparison said which sound was new. Which card is which is now random. Each answer could only end at 0 or 4 dB, so someone who wanted 2 got one or the other. It can now land between.
+- **Fairer comparisons in Find my sound and Refine my sound.** You can answer only once you've heard both. On a preset with its Strength turned down, pairs played at a fraction of their size, and at none both sides were the same. The boosted side no longer runs into the limiter on its own. Refine no longer asks the same pair twice in a row, and one bad estimate can't throw its result off.
+- **The hearing check corrected ears with nothing wrong.** Ears hear some frequencies better than others by nature, and that was taken for hearing loss, giving up to 4.5 dB of lift in the bass and top. It now compares you with a normal ear. A level also has to be heard twice, so a lucky guess doesn't count. Run it again if you use its curve. The separate EQ for each ear was already right.
+- **A hearing check's curve could be lost** when the app closed, if other changes on the device tab were waiting to be saved. It's now saved straight away.
+- **Measuring a speaker read up to 3 dB too little treble**, because the test tones themselves read lower the higher they go. It now allows for that, so corrections made before were a little bright.
+- **Test tones and calls.** Tones played on over whatever interrupted them, and a tone cut short counted as not heard. Tones now stop, and wait for you to play them again. Leaving the app during a sweep, the hearing check or the peak finder no longer leaves your music without its EQ. Through your EQ, a sweep can no longer go past its level limit.
+- **Marking the same note too loud and too quiet** in the frequency sweep now cancels out, and a peak right beside a dip keeps both.
+- **Tools ask before throwing answers away**, and say so when Eigentone is off and nothing you choose can be heard. Trying a correction no longer closes the list it came from, and pairing shell access says so when it needs notifications.
+
+**Everything else fixed:**
+
+- **Your settings are safer.** If one saved setting can't be read, only that one is lost, not every preset. A sound you were only trying is never saved, even if Android closes the app. Undo after deleting a preset also brings back the apps and devices that used it, and undoing a restore takes back only what it added.
+- **Undo in a message** takes back what the message is about. After another change, it undid that instead.
+- **Taps that changed the sound by accident.** In Smooth, touching the frequency names threw that fader to its limit, and touching beside a point on the curve moved the point to your finger.
+- **Safe volume with Eigentone off** showed the level from when it was last on. It now follows the volume. Children's headphones are held to 75 dBA, the World Health Organization's level for children, and an HD 650 is no longer taken for an HD 6.
+- **Imported EQ files read more reliably.** A Q written as "1,414" was read as 1414. Widths given in octaves and filters for only the left or right ear are now understood, and when a file has more filters than fit, the ones switched off are left out first.
+- **The tile and widget after a restart.** With Start on boot off, the first tap turned Eigentone off instead of on.
 
 ## 0.46.0
 

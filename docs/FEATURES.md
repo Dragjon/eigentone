@@ -86,7 +86,7 @@ Android only lets an EQ app shape each channel on its own. Shell access gives Ei
 | **Studio** | Plays every app through an impulse response. Two studio speaker setups recorded with a dummy head (SADIE II), 31 everyday places recorded by MIT, a Gothic chapel, your own WAV files including HeSuVi's, or a room you design from its size, reverb time and brightness. |
 | **App volumes** | A volume for each app, from muted to twice as loud, and **Even out apps**, which learns how loud each plays and brings them together. |
 | **Bluetooth codec** | The codec playing and LDAC's live bitrate, a codec and LDAC quality kept per pair of headphones, and a quiet warning with a fix when the sound keeps breaking up. |
-| **In sync** | These effects add about 90 ms, so apps that play video and games can skip them while the EQ still applies. |
+| **In sync** | These effects add about 200 ms, so apps that play video and games can skip them while the EQ still applies. |
 | **Handy extras** | Finer volume readings on phones that keep finer steps, and every permission Eigentone asks for, allowed in one tap. |
 
 ## Presets and automation

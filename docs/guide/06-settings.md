@@ -2,9 +2,9 @@
 
 [← Device tab](05-device-tab.md) · [Guide contents](README.md) · [Next: Shell access →](07-shell-access.md)
 
-**On this page:** [Volume](#volume) · [Level](#level) · [Audio chain](#audio-chain) · [App volume](#app-volume) · [Appearance](#appearance) · [Accessibility](#accessibility) · [Controls](#controls) · [Shell access](#shell-access) · [Engine](#engine) · [Help and reset](#help-and-reset) · [Troubleshooting](#troubleshooting) · [Status](#status-advanced) · [Open source](#open-source)
+**On this page:** [Volume](#volume) · [Level](#level) · [Audio chain](#audio-chain) · [App volume](#app-volume) · [Video and games](#video-and-games) · [Appearance](#appearance) · [Accessibility](#accessibility) · [Controls](#controls) · [Shell access](#shell-access) · [Engine](#engine) · [Help and reset](#help-and-reset) · [Troubleshooting](#troubleshooting) · [Status](#status-advanced) · [Open source](#open-source)
 
-Open Settings with **⚙** at the top right, and tap it again to go back. The header shows the version you're running, such as *Eigentone 0.46.0*.
+Open Settings with **⚙** at the top right, and tap it again to go back. The header shows the version you're running, such as *Eigentone 0.47.0*.
 
 Settings here apply **whatever preset is in use**, unlike the Equaliser and Effects tabs, which change the preset itself. They save as you change them. They're grouped under **Sound**, **Apps**, **Look and feel**, **Setup** and **Help**, and each section folds closed with a summary of what's on.
 
@@ -115,6 +115,20 @@ Apps not added play as usual. **Remove** hands an app back its own volume, as do
 
 # Look and feel
 
+## Video and games
+
+Three settings in Settings, under Apps, all about delay. They apply to every preset.
+
+Real width, Crossfeed, Studio and Reverb through shell access work on the sound **after** an app has played it, which delays it by about 200 ms in a way the app can't see. While any of your presets uses one of them, media goes this way all the time, even on a preset that doesn't, so switching between presets never breaks up. Music doesn't mind. In a video, though, the sound falls behind the picture, most of all on Bluetooth, which adds its own delay. And a game can't hold its picture back at all, so a shot or a jump sounds late.
+
+| Switch | What it does |
+|---|---|
+| **Keep video in sync** | Apps that play video, such as YouTube, Netflix and your gallery, skip Width, Crossfeed, Studio and Reverb, and stay in sync |
+| **Keep games in sync** | Games skip them too. This covers apps that call themselves games, and sound any app marks as a game's |
+| **Low latency** | The EQ works on shorter pieces of sound, so it adds less delay, for games and video. Bass control gets less precise |
+
+Your EQ and everything else still apply to those apps. While Mono is blending, both switches pause, because hearing both sides matters more than sync.
+
 ## Appearance
 
 ### Theme
@@ -155,7 +169,7 @@ Advanced controls reveal the parametric EQ, fader touch and view options, the ba
 
 ## Shell access
 
-Sets up, starts and forgets shell access, and shows what it adds. It has its own page, [Shell access](07-shell-access.md).
+Sets up, starts and forgets shell access. It has its own page, [Shell access](07-shell-access.md).
 
 ## Engine
 
@@ -170,10 +184,6 @@ The engine section's ⓘ explains **Power and Bypass**. The switch turns Eigento
 | **Per app** | Only players that announce their audio to equaliser apps. Those players must start **after** Eigentone |
 
 If the EQ makes no difference, try **Per app**. Another EQ app holding the global effect is the usual cause, see [Troubleshooting](08-troubleshooting.md#the-eq-makes-no-difference).
-
-### Low latency (Advanced)
-
-Reduces processing delay for games and video, but bass control gets less precise.
 
 ### EQ precision (Advanced)
 

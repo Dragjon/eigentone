@@ -172,7 +172,8 @@ fun GraphicEqConsole(tone: Tone, presetId: String, onBrowseShapes: () -> Unit, o
     val picked = selected in 0 until bands
     val band = selected.coerceIn(0, bands - 1)
     val freqs = GraphicEq.frequencies(bands)
-    DisposableEffect(Unit) {
+    // Again when the bands change, as the choice is then a new one, and a tap elsewhere went on clearing the old.
+    DisposableEffect(bands) {
         FaderFocus.clear = { selected = NO_BAND }
         onDispose { FaderFocus.clear = null; FaderFocus.area = null }
     }
@@ -476,7 +477,8 @@ private fun Faders(
     }
     val select by rememberUpdatedState(onSelect)
     val finished by rememberUpdatedState(onFinished)
-    val measurer = rememberTextMeasurer()
+    // Room for every band's level and name, or each frame measured again what the last one had pushed out.
+    val measurer = rememberTextMeasurer(cacheSize = 80)
     // Material's colour for a slider's unfilled track.
     val faderTrack = Palette.Track2
     val labelStyle = ChartLabel.copy(color = Palette.TextDim)
@@ -596,6 +598,10 @@ private fun Faders(
                             awaitEachGesture {
                                 val down = awaitFirstDown()
                                 if (smooth) {
+                                    // A touch on the frequency names, or above the rails, isn't aimed at a fader. Taken as
+                                    // one, it threw that band to the very top or bottom.
+                                    val grab = CAP_GRAB_DP.dp.toPx()
+                                    if (down.position.y < railTopDp.toPx() - grab || down.position.y > size.height - bottomLabels + grab / 2) return@awaitEachGesture
                                     // Smooth sets each fader to wherever the finger is, across all of them.
                                     down.consume()
                                     sweeping = true

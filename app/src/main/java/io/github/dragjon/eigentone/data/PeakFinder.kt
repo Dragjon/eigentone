@@ -43,6 +43,29 @@ class PeakFinder(random: Random = Random.Default) {
     var answered = 0
         private set
 
+    /** Everything an answer can change, kept before each one so it can be taken back. */
+    private class Past(val lists: List<List<Any>>, val question: Question?, val answered: Int)
+
+    private val past = ArrayDeque<Past>()
+
+    private fun remember() {
+        past.addLast(Past(listOf(survey, flagged, recheck, confirmed, narrow, found).map { it.toList() }, question, answered))
+    }
+
+    /** Takes back the last answer, so its question is asked again. */
+    fun undo() {
+        val was = past.removeLastOrNull() ?: return
+        listOf(survey, flagged, recheck, confirmed, narrow, found).forEachIndexed { i, list ->
+            @Suppress("UNCHECKED_CAST")
+            (list as MutableList<Any>).let {
+                it.clear()
+                it.addAll(was.lists[i])
+            }
+        }
+        question = was.question
+        answered = was.answered
+    }
+
     /** The questions asked and known about so far. This grows when something gets flagged. */
     val total: Int get() = answered + survey.size + recheck.size + narrow.size + flagged.size * 2 + confirmed.size
 
@@ -54,6 +77,7 @@ class PeakFinder(random: Random = Random.Default) {
     /** Answers a [Question.Spot]. */
     fun answer(answer: SpotAnswer) {
         val asked = question as? Question.Spot ?: return
+        remember()
         answered++
         if (asked.rechecking) {
             val first = recheck.removeFirst()
@@ -68,6 +92,7 @@ class PeakFinder(random: Random = Random.Default) {
     /** Answers a [Question.Narrow]. */
     fun pick(side: SidePick) {
         val asked = question as? Question.Narrow ?: return
+        remember()
         answered++
         narrow.removeFirst()
         val hz = when (side) {
@@ -98,7 +123,12 @@ class PeakFinder(random: Random = Random.Default) {
     fun marks(): List<SweepMark> {
         val kept = mutableListOf<SweepMark>()
         for ((hz, answer) in found.sortedBy { it.first }) {
-            if (kept.any { abs(log2(it.hz / hz)) < SAME_SPOT_OCTAVES }) continue
+            // Only the same answer counts as the same spot: a peak right beside a dip is two, and which of them was
+            // dropped depended only on which was lower.
+            val gain = if (answer == SpotAnswer.STANDS_OUT) Sweep.TOO_LOUD_DB else Sweep.TOO_QUIET_DB
+            if (kept.any { it.gainDb == gain && abs(log2(it.hz / hz)) < SAME_SPOT_OCTAVES }) continue
+            // The very same note can't be both, so the two answers cancel out.
+            if (kept.removeAll { it.gainDb != gain && abs(log2(it.hz / hz)) < SAME_NOTE_OCTAVES }) continue
             kept += SweepMark(hz, if (answer == SpotAnswer.STANDS_OUT) Sweep.TOO_LOUD_DB else Sweep.TOO_QUIET_DB)
         }
         return kept
@@ -113,6 +143,7 @@ class PeakFinder(random: Random = Random.Default) {
         const val HIGHEST_HZ = 12000.0
         private const val SPOT_SPACING_OCTAVES = 0.25
         private const val SAME_SPOT_OCTAVES = 1.0 / 6.0
+        private const val SAME_NOTE_OCTAVES = 0.02
         private val NARROW_STEP = 2.0.pow(1.0 / 8.0)
 
         fun spots(): List<Double> {

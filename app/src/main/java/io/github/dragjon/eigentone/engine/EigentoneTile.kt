@@ -12,12 +12,12 @@ class EigentoneTile : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        render(Repo.state.value.enabled)
+        render(Repo.state.value.enabled && AudioService.running)
     }
 
     override fun onClick() {
         super.onClick()
-        val turnOn = !Repo.state.value.enabled
+        val turnOn = !(Repo.state.value.enabled && AudioService.running)
         Repo.update { it.copy(enabled = turnOn) }
         if (turnOn) {
             try {

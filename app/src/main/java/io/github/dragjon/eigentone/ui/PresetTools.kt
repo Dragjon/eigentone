@@ -124,6 +124,7 @@ fun CorrectionTuner(onDismiss: () -> Unit) {
     var tuned by remember { mutableStateOf(before.tone) }
     var hearingBefore by remember { mutableStateOf(false) }
 
+    KeepSavedSound(remember { Repo.state.value })
     DisposableEffect(Unit) {
         Repo.comparing.value = true
         onDispose {

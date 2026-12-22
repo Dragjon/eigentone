@@ -19,8 +19,11 @@ import kotlin.system.exitProcess
 object ShellMain {
     private const val TAG = "EigentoneShell"
 
-    /** Bumped when the commands change, so Eigentone can tell an older helper from before an update. */
-    const val PROTOCOL = 47
+    /**
+     * Bumped when the commands change, so Eigentone can tell an older helper from before an update, which outlives it.
+     * Left the same as "stopstage" was added, the old helper ignored it, two stages ran, and there was no sound.
+     */
+    const val PROTOCOL = 48
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -104,7 +107,7 @@ object ShellMain {
                         if (parts.getOrNull(1) == "set") {
                             ShellEngine.setCodec(parts[2].toInt(), parts.getOrNull(3)?.toLongOrNull() ?: 0L)
                         } else {
-                            ShellEngine.codec()
+                            ShellEngine.codec(full = parts.getOrNull(1) != "quick")
                         }
                     }.getOrElse { "error " + (it.cause?.message ?: it.message ?: it.javaClass.simpleName) },
                 )
@@ -128,6 +131,14 @@ object ShellMain {
                     }
                 }
                 "volume" -> reply(ShellEngine.volume()?.let { "ok $it" } ?: "error unreadable")
+                "stopstage" -> {
+                    ShellEngine.stopNow()
+                    reply("ok")
+                }
+                "hold" -> {
+                    val error = ShellEngine.setHold(parts.getOrNull(1) == "1")
+                    reply(if (error == null) "ok" else "error $error")
+                }
                 "crossfeed" -> {
                     val amount = parts.getOrNull(1)?.toFloatOrNull()
                     if (amount == null) {

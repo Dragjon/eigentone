@@ -110,17 +110,20 @@ fun RoomMeasureDialog(output: OutputInfo, onDismiss: () -> Unit, onSaved: (Strin
         }
     }
 
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) measureSpot(1) else step = Step.Problem(R.string.ui_measure_needs_mic)
+    val askMic = rememberMicRequest { granted -> if (granted) measureSpot(1) else step = Step.Problem(R.string.ui_measure_needs_mic) }
+
+    // Android gives an app out of sight silence from the microphone, which read as a room too quiet to measure.
+    val onScreen = rememberOnScreen()
+    androidx.compose.runtime.LaunchedEffect(onScreen) {
+        if (!onScreen && step is Step.Measuring) {
+            job?.cancel()
+            step = Step.Problem(R.string.ui_measure_failed)
+        }
     }
 
     fun start() {
         readings.clear()
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            measureSpot(1)
-        } else {
-            permission.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        askMic()
     }
 
     MotionDialog(

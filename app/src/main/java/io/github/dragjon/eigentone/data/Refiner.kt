@@ -30,10 +30,19 @@ data class RefinePair(val a: List<Double>, val b: List<Double>)
  * The next pair is the one whose answer would teach the model the most (BALD). Pairs are built around the
  * current best guess, so that already spends the questions near the preferred sound.
  *
- * Two alternatives are kept behind [Options] for comparison, and are off because simulated listeners
- * showed no gain from them: choosing the pair whose better version is expected to be best (EUBO), and
- * weighing several guesses at how sharply the listener hears and how readily they say "can't tell".
- * RefinerBenchmarkTest runs the comparison.
+ * What it expects before any answers follows research on what people prefer: mostly more or less bass and
+ * treble, with smaller changes through the middle and less still to any single octave ([Options.shaped]). It
+ * also weighs the chance that the answers are mostly guesses ([Options.guessing]), which keeps a listener
+ * who hears little difference from getting a curve made of noise. Before these, ten octaves each free to move,
+ * from the 12 to 24 answers a session gives, turned noisy answers into bumpy curves: a listener answering at
+ * random was given a curve with a band moved nearly 4 dB, and a typical bass and treble taste was found barely
+ * better than leaving the sound alone (user report of poor results). Studies of A/B fitting find 10 to 20 answers
+ * enough for about four settings, not ten.
+ *
+ * Alternatives kept behind [Options] for comparison, and off because simulated listeners showed no gain from
+ * them: choosing the pair whose better version is expected to be best (EUBO), weighing several guesses at how
+ * sharply the listener hears and how readily they say "can't tell", and whole bass and treble changes as
+ * pairs. RefinerBenchmarkTest and the shaped listeners in RefinerShapeTest run the comparisons.
  */
 class Refiner(seed: Long = 1L, private val options: Options = Options()) {
     /** Which ways of choosing pairs and modelling the listener are on. The defaults are what the app uses, and won on simulated listeners. */
@@ -46,6 +55,17 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
          * cut the error left after refining by about an eighth.
          */
         val steps: List<Double> = listOf(1.5, 2.5, 3.5),
+        /** Expect preferences shaped as people's are, mostly bass and treble, rather than any octave on its own. */
+        val shaped: Boolean = true,
+        /** Also offer whole bass, treble and tilt changes as pairs, besides bumps. */
+        val shelves: Boolean = false,
+        /** Also weigh the chance that the answers are mostly guesses, which shrinks what they suggest. */
+        val guessing: Boolean = true,
+        /** How likely guessing is thought to be before any answers, as a log prior. */
+        val guessPrior: Double = 1.0,
+        val guessSharpness: List<Double> = listOf(0.03, 0.1, 0.25),
+        /** How far, in dB, any one octave is expected to move on its own, beside the shapes, under [shaped]. */
+        val detailDb: Double = 1.5,
     )
 
     enum class PairChoice {
@@ -57,13 +77,15 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
     }
 
     /** One guess at how the listener hears, with what's been worked out about their preference under it. */
-    private class Listener(val sharpness: Double, val tie: Double, val logPrior: Double) {
+    private inner class Listener(val sharpness: Double, val tie: Double, val logPrior: Double) {
         var mean = DoubleArray(N)
-        var covariance = prior()
+        var covariance = priorCov
         var evidence = logPrior
         var weight = 0.0
     }
 
+    private val priorCov = if (options.shaped) shapedPrior(options.detailDb) else prior()
+    private val priorInverse = invert(priorCov)
     private val random = Random(seed)
     private val observations = mutableListOf<Triple<RefinePair, Choice, Int>>()
     private val asked = mutableListOf<RefinePair>()
@@ -72,7 +94,7 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
             SHARPNESS.flatMap { (s, ps) -> TIES.map { (t, pt) -> Listener(CURVATURE * s, t, ps + pt) } }
         } else {
             listOf(Listener(CURVATURE, TIE, 0.0))
-        }
+        } + if (options.guessing) options.guessSharpness.map { s -> Listener(CURVATURE * s, TIE, options.guessPrior) } else emptyList()
     private var lastInfo = Double.MAX_VALUE
     private val repeats = mutableListOf<Boolean>()
 
@@ -87,6 +109,31 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
     var current: RefinePair? = next()
         private set
 
+    /** Everything an answer changes, kept before each one so it can be taken back. Fits replace these, never alter them. */
+    private class Past(
+        val fits: List<Triple<DoubleArray, Array<DoubleArray>, Double>>, val weights: List<Double>, val asked: Int, val repeats: Int,
+        val repeating: Pair<Int, Boolean>?, val lastInfo: Double, val current: RefinePair,
+    )
+
+    private val past = ArrayDeque<Past>()
+
+    /** Takes back the last answer, so the same pair is asked again. */
+    fun undo() {
+        val was = past.removeLastOrNull() ?: return
+        observations.removeAt(observations.lastIndex)
+        while (asked.size > was.asked) asked.removeAt(asked.lastIndex)
+        while (repeats.size > was.repeats) repeats.removeAt(repeats.lastIndex)
+        listeners.forEachIndexed { i, l ->
+            l.mean = was.fits[i].first
+            l.covariance = was.fits[i].second
+            l.evidence = was.fits[i].third
+            l.weight = was.weights[i]
+        }
+        repeating = was.repeating
+        lastInfo = was.lastInfo
+        current = was.current
+    }
+
     val answered: Int get() = observations.size
     val isDone: Boolean get() = current == null
 
@@ -95,6 +142,7 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
 
     fun choose(choice: Choice) {
         val pair = current ?: return
+        past.addLast(Past(listeners.map { Triple(it.mean, it.covariance, it.evidence) }, listeners.map { it.weight }, asked.size, repeats.size, repeating, lastInfo, pair))
         repeating?.let { (index, swapped) ->
             val earlier = observations[index].second
             val same = when {
@@ -138,12 +186,14 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
         var best: RefinePair? = null
         var bestScore = Double.NEGATIVE_INFINITY
         var mostInfo = 0.0
-        for (width in WIDTHS) for (at in 0 until N) for (step in options.steps) {
-            val bump = List(N) { j -> exp(-((j - at) * (j - at)) / (2 * width * width)) }
+        val shapes = WIDTHS.flatMap { width -> (0 until N).map { at -> List(N) { j -> exp(-((j - at) * (j - at)) / (2 * width * width)) } } } +
+            if (options.shelves) SHELVES else emptyList()
+        for (bump in shapes) for (step in options.steps) {
             val a = List(N) { (centre[it] + step * bump[it]).coerceIn(-MAX_DB, MAX_DB) }
             val b = List(N) { (centre[it] - step * bump[it]).coerceIn(-MAX_DB, MAX_DB) }
             val pair = RefinePair(a, b)
-            if (pair == asked.lastOrNull()) continue
+            // Either way round, as the pair asked last had its sides swapped at random.
+            if (asked.lastOrNull()?.let { pair == it || pair == RefinePair(it.b, it.a) } == true) continue
             val info = information(pair, samples)
             mostInfo = max(mostInfo, info)
             val score = when (options.choice) {
@@ -232,9 +282,18 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
 
     /** Newton's method for the most likely preference under [l], its uncertainty, and how well [l] explains the answers. */
     private fun fit(l: Listener) {
-        val priorInverse = PRIOR_INVERSE
-        val m = l.mean.copyOf()
+        var m = l.mean.copyOf()
         var hessian = priorInverse
+        fun logPosterior(at: DoubleArray): Double {
+            var sum = -0.5 * (0 until N).sumOf { i -> at[i] * (0 until N).sumOf { j -> priorInverse[i][j] * at[j] } }
+            for ((pair, choice) in observations) {
+                val (g, c) = features(pair, l.sharpness)
+                val p = probabilities(dot(g, at) + c, l.tie)
+                sum += ln(p[choice.ordinal].coerceAtLeast(1e-300))
+            }
+            return sum
+        }
+        var here = logPosterior(m)
         for (iteration in 0 until NEWTON_STEPS) {
             val gradient = DoubleArray(N) { i -> -(0 until N).sumOf { j -> priorInverse[i][j] * m[j] } }
             val h = Array(N) { priorInverse[it].copyOf() }
@@ -248,8 +307,19 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
             }
             hessian = h
             val step = solve(h, gradient)
-            for (i in 0 until N) m[i] += step[i]
-            if (step.maxOf { abs(it) } < 1e-7) break
+            // Halved until it helps. A full step can overshoot, and then ran off to a preference no answer supported.
+            var share = 1.0
+            var next = DoubleArray(N) { m[it] + step[it] }
+            var there = logPosterior(next)
+            while (!(there >= here - 1e-12) && share > 1e-4) {
+                share /= 2
+                next = DoubleArray(N) { m[it] + share * step[it] }
+                there = logPosterior(next)
+            }
+            if (!(there >= here - 1e-12)) break
+            m = next
+            here = there
+            if (step.maxOf { abs(it) } * share < 1e-7) break
         }
         l.mean = m
         l.covariance = invert(hessian)
@@ -272,7 +342,7 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
 
     /** Turns each guess's evidence into a weight, all adding up to one. */
     private fun weigh() {
-        if (observations.isEmpty()) listeners.forEach { it.evidence = it.logPrior - 0.5 * logDet(PRIOR_INVERSE) }
+        if (observations.isEmpty()) listeners.forEach { it.evidence = it.logPrior - 0.5 * logDet(priorInverse) }
         val top = listeners.maxOf { it.evidence }
         val raw = listeners.map { exp(it.evidence - top) }
         val sum = raw.sum()
@@ -312,7 +382,38 @@ class Refiner(seed: Long = 1L, private val options: Options = Options()) {
         private const val SAMPLE_SEED = 7L
         private const val NEWTON_STEPS = 40
 
-        private val PRIOR_INVERSE by lazy { invert(prior()) }
+        /** Listeners whose answers are mostly guesses, much less sharp than any above, with their log prior. */
+        private val GUESSING = listOf(0.08 to -1.0, 0.2 to -1.0)
+
+        /** How each octave moves with a bass shelf, a treble shelf and a broad middle, as people's tastes differ. */
+        private fun shelfShape(hz: Double, low: Boolean) =
+            if (low) 1 / (1 + (hz / 150.0) * (hz / 150.0)) else 1 / (1 + (4000.0 / hz) * (4000.0 / hz))
+        private val BASS_SHAPE by lazy { FREQS.map { shelfShape(it, true) } }
+        private val TREBLE_SHAPE by lazy { FREQS.map { shelfShape(it, false) } }
+        private val MIDDLE_SHAPE by lazy { FREQS.map { exp(-(ln(it / 1500.0) / ln(2.0)).let { o -> o * o } / (2 * 1.3 * 1.3)) } }
+        private val SHELVES by lazy {
+            listOf(BASS_SHAPE, TREBLE_SHAPE, FREQS.indices.map { TREBLE_SHAPE[it] - BASS_SHAPE[it] })
+        }
+
+        /**
+         * People's preferred sounds differ mostly in how much bass and treble they want (Olive and Welti's
+         * listener segments, for the bass; the treble is an assumption), with smaller differences through the middle. So the expected change is mostly those
+         * shapes, with only a little left to any one octave. Ten octaves each free to move needed far more answers
+         * than a listening session gives, and noise in the answers turned into a bumpy curve.
+         */
+        private fun shapedPrior(detailDb: Double) = Array(N) { i ->
+            DoubleArray(N) { j ->
+                val d = (i - j).toDouble()
+                SHAPED_BASS_DB * SHAPED_BASS_DB * BASS_SHAPE[i] * BASS_SHAPE[j] +
+                    SHAPED_TREBLE_DB * SHAPED_TREBLE_DB * TREBLE_SHAPE[i] * TREBLE_SHAPE[j] +
+                    SHAPED_MIDDLE_DB * SHAPED_MIDDLE_DB * MIDDLE_SHAPE[i] * MIDDLE_SHAPE[j] +
+                    detailDb * detailDb * exp(-d * d / (2 * SMOOTH_OCTAVES * SMOOTH_OCTAVES)) +
+                    if (i == j) 0.05 else 0.0
+            }
+        }
+        private const val SHAPED_BASS_DB = 3.0
+        private const val SHAPED_TREBLE_DB = 2.5
+        private const val SHAPED_MIDDLE_DB = 1.5
 
         /** Puts a change at [FREQS] onto the faders, keeping any finer detail they hold in step. */
         fun apply(tone: Tone, change: List<Double>): Tone {

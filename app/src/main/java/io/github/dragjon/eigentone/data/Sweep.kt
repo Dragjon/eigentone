@@ -21,6 +21,18 @@ object Sweep {
     const val MAX_LEVEL_DB = HearingTest.CEILING_DB
     const val SECONDS = 60.0
 
+    /**
+     * How much [target] raises a tone at [hz], in dB, or 0 when it doesn't. A tone played through the EQ is turned down
+     * by this when it needs to be, so [MAX_LEVEL_DB] is what comes out rather than only what goes in.
+     */
+    fun liftDb(target: ProcessingTarget, hz: Double): Double {
+        if (!target.effectEnabled) return 0.0
+        val eq = maxOf(io.github.dragjon.eigentone.dsp.Eq.curveDb(target.filters, hz), io.github.dragjon.eigentone.dsp.Eq.curveDb(target.rightFilters, hz)) + target.inputDb
+        val makeup = if (target.dynamics.enabled) Dynamics.bandAt(target.dynamics, hz).makeupDb.coerceAtLeast(0.0) else 0.0
+        val post = if (target.limiter) target.limiterSettings.postGainDb.coerceAtLeast(0.0) else 0.0
+        return (eq + makeup + post).coerceAtLeast(0.0)
+    }
+
     const val TOO_LOUD_DB = -3.0
     const val TOO_QUIET_DB = 2.0
 

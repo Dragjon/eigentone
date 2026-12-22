@@ -67,9 +67,15 @@ class AudioService : Service() {
 
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) MonoSwitch.requestVolume()
+            if (intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) {
+                MonoSwitch.requestVolume()
+                volumeChanged.trySend(Unit)
+            }
         }
     }
+
+    /** Wakes the volume check when Android says the volume changed, so it needn't check often to follow a press. */
+    private val volumeChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     private val sessionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -89,14 +95,22 @@ class AudioService : Service() {
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             onOutputChanged()
-            resyncSoon("output added")
+            // Android lists what's already connected as soon as it's asked to tell of changes, and making the effect
+            // afresh for that broke up the music a moment after each start.
+            if (added.count { realOutput(it) && knownOutputs.add(it.id) } > 0) resyncSoon("output added")
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
             onOutputChanged()
-            resyncSoon("output removed")
+            if (removed.count { realOutput(it) && knownOutputs.remove(it.id) } > 0) resyncSoon("output removed")
         }
     }
+
+    /** The outputs already connected, by id. */
+    private val knownOutputs = java.util.Collections.synchronizedSet(HashSet<Int>())
+
+    /** Somewhere sound is heard, rather than a microphone or the stage's own route. */
+    private fun realOutput(device: AudioDeviceInfo) = device.isSink && device.type != AudioDeviceInfo.TYPE_REMOTE_SUBMIX
 
     /**
      * Sends every setting again now, and makes the effect afresh once the change has settled, since some phones reset
@@ -120,6 +134,7 @@ class AudioService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         audioManager = getSystemService(AudioManager::class.java)
         createChannel()
         startInForeground(Repo.state.value)
@@ -136,6 +151,7 @@ class AudioService : Service() {
         // Android's own, sent by the system alone. It also comes for a finer step within a step, which the step itself
         // doesn't show, so the volume is read again through shell access.
         registerReceiver(volumeReceiver, IntentFilter(VOLUME_CHANGED_ACTION), RECEIVER_NOT_EXPORTED)
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter(::realOutput).forEach { knownOutputs.add(it.id) }
         audioManager.registerAudioDeviceCallback(deviceCallback, null)
         onOutputChanged()
         scope.launch {
@@ -186,8 +202,10 @@ class AudioService : Service() {
                     }
                 }
                 Repo.attenuationDb.value = currentAttenuationDb() - Repo.state.value.volumeTrimDb.coerceAtMost(0.0)
-                // Checked often while between steps, so a button press is followed at once.
-                delay(if (trimmed) TRIM_POLL_MS else VOLUME_POLL_MS)
+                // Checked again as soon as Android says the volume changed, so a button press is followed at once,
+                // and once a second in case it doesn't say. Checking 4 times a second instead, while between steps,
+                // woke the phone all day with nothing playing (measured on a Galaxy A54).
+                kotlinx.coroutines.withTimeoutOrNull(VOLUME_POLL_MS) { volumeChanged.receive() }
             }
         }
         scope.launch {
@@ -225,25 +243,86 @@ class AudioService : Service() {
                 Inputs(state, attenuation, night, suspended, comparing, outputKey, shell.first, shell.second, shell.third)
             }
                 .conflate()
-                .collect { (state, attenuation, night, suspended, comparing, outputKey, systemBalance, realWidth, reverbSession) ->
-                    if (!state.enabled) {
-                        stopSelf()
-                        return@collect
-                    }
-                    engine.attenuationDb = attenuation
-                    engine.scheduledNight = night
-                    engine.suspended = suspended
-                    engine.comparing = comparing
-                    engine.outputKey = outputKey
-                    engine.systemBalance = systemBalance
-                    engine.realWidth = realWidth
-                    engine.captureSession = reverbSession
-                    engine.apply(state)
-                    keepSettling()
-                    updateNotification(state)
-                    delay(APPLY_INTERVAL_MS)
+                .collect { inputs ->
+                    // Media through the stage is heard as long after a change as the sound it has queued takes to
+                    // play, and the EQ works after it, on what's mixed. So every change waits that long before
+                    // reaching the EQ, and the stage's effects and the EQ change together. Applied at once, Bypass,
+                    // a new preset or either side of a comparison changed the level twice, about 90 ms apart (user
+                    // report). Eigentone's own test tones don't pass through the stage, so they aren't held back.
+                    val lag = if (inputs.state.enabled && !inputs.suspended) stageLagMs(inputs.state) else 0L
+                    val due = android.os.SystemClock.uptimeMillis() + lag
+                    synchronized(pending) { pending.addLast(due to inputs) }
+                    pendingSignal.trySend(Unit)
                 }
         }
+        scope.launch {
+            while (true) {
+                val head = synchronized(pending) { pending.firstOrNull() }
+                if (head == null) {
+                    pendingSignal.receive()
+                    continue
+                }
+                val wait = head.first - android.os.SystemClock.uptimeMillis()
+                if (wait > 0) {
+                    delay(wait)
+                    continue
+                }
+                // Everything now due, of which only the latest matters.
+                val ready = synchronized(pending) {
+                    var last: Inputs? = null
+                    while (pending.isNotEmpty() && pending.first().first <= android.os.SystemClock.uptimeMillis()) last = pending.removeFirst().second
+                    last
+                } ?: continue
+                applyInputs(ready)
+                delay(APPLY_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** Changes waiting to reach the EQ, with when each is due, oldest first. */
+    private val pending = ArrayDeque<Pair<Long, Inputs>>()
+    private val pendingSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** The state the EQ was last given, which finishing a move keeps to rather than one still waiting. */
+    @Volatile private var appliedState: AppState? = null
+
+    /**
+     * How long a change waits for the stage's sound to catch up, in milliseconds: the sound it has queued, while it
+     * runs in Eigentone. A change that starts the stage waits for it to start playing first, so its effects and the
+     * EQ still arrive together.
+     */
+    private suspend fun stageLagMs(state: AppState): Long {
+        val engine = io.github.dragjon.eigentone.shell.ShellEngine
+        engine.queuedMs()?.let { return it.toLong() }
+        if (engine.asleep || !MonoSwitch.stageWantedHere(state)) return 0L
+        val queued = kotlinx.coroutines.withTimeoutOrNull(STAGE_START_WAIT_MS) {
+            var q = engine.queuedMs()
+            while (q == null) {
+                delay(STAGE_START_POLL_MS)
+                q = engine.queuedMs()
+            }
+            q
+        }
+        return queued?.toLong() ?: 0L
+    }
+
+    private fun applyInputs(inputs: Inputs) {
+        val (state, attenuation, night, suspended, comparing, outputKey, systemBalance, realWidth, reverbSession) = inputs
+        if (!state.enabled) {
+            stopSelf()
+            return
+        }
+        engine.attenuationDb = attenuation
+        engine.scheduledNight = night
+        engine.suspended = suspended
+        engine.comparing = comparing
+        engine.outputKey = outputKey
+        engine.systemBalance = systemBalance
+        engine.realWidth = realWidth
+        engine.captureSession = reverbSession
+        appliedState = state
+        engine.apply(state)
+        keepSettling()
+        updateNotification(state)
     }
 
     /** Finishes a move to a new sound. Only runs during one, so an idle service has no timer to wake for. */
@@ -251,8 +330,8 @@ class AudioService : Service() {
         if (!engine.settling || settleJob?.isActive == true) return
         settleJob = scope.launch {
             while (engine.settling) {
-                delay(APPLY_INTERVAL_MS)
-                engine.apply(Repo.state.value)
+                delay(SETTLE_INTERVAL_MS)
+                engine.apply(appliedState ?: Repo.state.value)
             }
         }
     }
@@ -277,12 +356,7 @@ class AudioService : Service() {
                     ?.takeIf { it.isFinite() && it < 0.0 }
             }.coerceAtMost(MAX_ATTENUATION_DB)
         }
-        if (index >= max) return 0.0
-        val reported = runCatching {
-            audioManager.getStreamVolumeDb(stream, index, outputDeviceType).toDouble()
-        }.getOrDefault(0.0)
-        val fallback = FALLBACK_RANGE_DB * (1.0 - index.toDouble() / max)
-        return if (reported.isFinite() && reported < 0.0) (-reported).coerceAtMost(MAX_ATTENUATION_DB) else fallback
+        return stepAttenuationDb(audioManager, index, max, outputDeviceType)
     }
 
     private var lastVolumeIndex = -1
@@ -300,6 +374,8 @@ class AudioService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
+        Repo.flush()
         unregisterReceiver(sessionReceiver)
         unregisterReceiver(volumeReceiver)
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
@@ -326,7 +402,7 @@ class AudioService : Service() {
         val info = detected.info
         outputDeviceType = detected.deviceType
         Repo.output.value = info
-        Repo.update { it.withLegacyEarsMovedTo(info).withLegacyBalanceMovedTo(info) }
+        Repo.updateDevice { it.withLegacyEarsMovedTo(info).withLegacyBalanceMovedTo(info) }
         if (Repo.toolBusy) return
         val state = Repo.state.value
         if (state.lastOutputKey == info.key) return
@@ -418,6 +494,28 @@ class AudioService : Service() {
     )
 
     companion object {
+        /** How far the music volume is below full by Android's own steps, for when the service isn't running. */
+        fun plainAttenuationDb(context: Context): Double {
+            val audio = context.getSystemService(AudioManager::class.java)
+            val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            return stepAttenuationDb(audio, index, max, OutputDetector.current(context).deviceType)
+        }
+
+        private fun stepAttenuationDb(audio: AudioManager, index: Int, max: Int, device: Int): Double {
+            if (index >= max) return 0.0
+            val reported = runCatching { audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, device).toDouble() }.getOrDefault(0.0)
+            val fallback = FALLBACK_RANGE_DB * (1.0 - index.toDouble() / max)
+            return if (reported.isFinite() && reported < 0.0) (-reported).coerceAtMost(MAX_ATTENUATION_DB) else fallback
+        }
+
+        /**
+         * Whether it's running. After a restart with Start on boot off, Eigentone is still set to on but nothing runs,
+         * so the tile and widget go by this too, or the first tap on them turned it off instead of on.
+         */
+        @Volatile var running = false
+            private set
+
         private const val CHANNEL_ID = "engine_status"
         /** Puts each app on its own line in the opened notification. */
         private const val LINE_BREAK = "\n"
@@ -426,9 +524,13 @@ class AudioService : Service() {
         // The logo's blue, which Android 13 and older tint the notification's icon with (it was the old amber).
         private const val NOTIFICATION_COLOUR = 0xFF1A73E8.toInt()
         private const val APPLY_INTERVAL_MS = 30L
+        /** Between the steps of a move to a new sound, so a whole move takes about 150 ms. */
+        private const val SETTLE_INTERVAL_MS = 10L
+        /** How long a change that starts the stage waits for it to play, at most. */
+        private const val STAGE_START_WAIT_MS = 1_500L
+        private const val STAGE_START_POLL_MS = 20L
         private const val WATCHDOG_INTERVAL_MS = 10_000L
         private const val VOLUME_POLL_MS = 1_000L
-        private const val TRIM_POLL_MS = 250L
         private const val RESYNC_SETTLE_MS = 1_500L
         private const val SCHEDULE_POLL_MS = 30_000L
         private const val MEDIA_ACCESS_POLL_MS = 15_000L

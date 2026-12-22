@@ -134,7 +134,7 @@ Shapes marked with a **source** come from published data, such as equal-loudness
 A list of filters, each shown as a numbered dot on the graph.
 
 - **Add filter** adds a new one, up to 20 per preset.
-- **‹ ›** beside **Filter 1 of 10** step between filters. You can also tap a dot on the graph.
+- **‹ ›** beside **Filter 1 of 10** step between filters. You can also swipe the filter's panel left or right, or tap a dot on the graph.
 - **Drag a dot** on the graph to move its frequency and gain together.
 - The **bin** deletes the selected filter, with Undo.
 - **Undo** and **Redo** arrows sit beside Add filter.

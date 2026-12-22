@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
@@ -119,11 +120,13 @@ fun SlidingToggle(
             .border(1.dp, Palette.KeyBorder, KeyShape)
             .padding(TOGGLE_INSET_DP.dp)
             .selectableGroup(),
+        // The spans are measured from the left whichever way the language reads.
+        contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft,
     ) {
         if (thumbW > 0f) {
             Box(
                 Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(thumbX.toInt(), 0) }
+                    .absoluteOffset { androidx.compose.ui.unit.IntOffset(thumbX.toInt(), 0) }
                     .width(with(density) { thumbW.toDp() })
                     .fillMaxHeight()
                     // Its corners follow the casing's, less the gap between them, so the two curves run parallel.

@@ -74,18 +74,28 @@ fun SweepScreen(onClose: () -> Unit) {
     val hz = Sweep.hzAt(position)
     val room = Sweep.roomFor(state.current.filters)
 
-    DisposableEffect(hearEq) {
-        Repo.hearingCheckRunning.value = !hearEq
+    // Only while it's on screen, or leaving the app here left the music without its EQ.
+    val onScreen = rememberOnScreen()
+    DisposableEffect(hearEq, onScreen) {
+        Repo.hearingCheckRunning.value = !hearEq && onScreen
         onDispose { Repo.hearingCheckRunning.value = false }
     }
+    fun silence() {
+        player.stop()
+        playing = false
+        climbing = false
+        comparing = false
+    }
     // Leaving the app stops the tone, rather than letting it play on behind everything else.
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { playing = false }
+    LaunchedEffect(onScreen) { if (!onScreen) silence() }
     DisposableEffect(playing) {
+        player.onLost = { silence() }
         if (playing && !player.start()) {
             failed = true
             playing = false
         }
-        onDispose { if (playing) player.stop() }
+        // Always, as by now `playing` is already the new value, and stopping one that isn't running does nothing.
+        onDispose { player.stop() }
     }
     LaunchedEffect(hz, comparing) { if (!comparing) player.hz = hz }
     // Separate notes with short gaps, with the spot itself every other note.
@@ -112,7 +122,18 @@ fun SweepScreen(onClose: () -> Unit) {
             player.muted = false
         }
     }
-    LaunchedEffect(levelDb) { player.levelDb = levelDb }
+    // Through the EQ, a boost at this pitch would take the tone past the limit it's kept under, so it's turned down for it.
+    val attenuation by Repo.attenuationDb.collectAsStateWithLifecycle()
+    val night by Repo.scheduledNight.collectAsStateWithLifecycle()
+    val target = remember(state, attenuation, night) {
+        io.github.dragjon.eigentone.data.Processing.target(state, attenuation, night, Repo.output.value.key)
+    }
+    LaunchedEffect(levelDb, hearEq, hz, target, comparing) {
+        val lift = if (!hearEq || !state.enabled) 0.0 else {
+            (if (comparing) Sweep.nearbyTones(hz) else listOf(hz)).maxOf { Sweep.liftDb(target, it) }
+        }
+        player.levelDb = minOf(levelDb, Sweep.MAX_LEVEL_DB - lift)
+    }
     LaunchedEffect(playing, climbing) {
         while (playing && climbing) {
             delay(TICK_MS)
@@ -126,9 +147,26 @@ fun SweepScreen(onClose: () -> Unit) {
         player.stop()
         onClose()
     }
-    BackHandler { leave() }
+    // Marks take minutes to find, so a back swipe asks before losing them.
+    var confirming by remember { mutableStateOf(false) }
+    fun back() {
+        if (marks.isEmpty()) leave() else confirming = true
+    }
+    BackHandler { back() }
+    if (confirming) {
+        MotionDialog(
+            onDismissRequest = { confirming = false },
+            containerColor = Palette.Tooltip,
+            titleContentColor = Palette.Text,
+            textContentColor = Palette.TextDim,
+            title = { Text(stringResource(R.string.ui_discard_marks_title)) },
+            text = { Text(stringResource(R.string.ui_discard_marks_body)) },
+            confirmButton = { TextButton(onClick = { leave() }, danger = true) { Text(stringResource(R.string.ui_discard)) } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.ui_keep_going)) } },
+        )
+    }
 
-    ToolScreen(title = stringResource(R.string.ui_frequency_sweep), onBack = ::leave, spacing = 12.dp) {
+    ToolScreen(title = stringResource(R.string.ui_frequency_sweep), onBack = ::back, spacing = 12.dp) {
         Text(
             stringResource(R.string.ui_a_tone_climbs_from_deep_bass_to_high_tre) +
                 if (Repo.output.value.kind.isWorn) "" else " " + stringResource(R.string.ui_sweep_speaker_note),
@@ -176,36 +214,48 @@ fun SweepScreen(onClose: () -> Unit) {
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
             ) { Text(if (climbing) stringResource(R.string.ui_pause_climb) else stringResource(R.string.ui_climb)) }
         }
-        FilledTonalButton(
-            enabled = playing,
-            onClick = {
-                climbing = false
-                comparing = !comparing
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) { Text(if (comparing) stringResource(R.string.ui_stop_comparing) else stringResource(R.string.ui_compare_with_nearby_notes)) }
-        if (comparing && playing) {
-            Text(
-                stringResource(if (heardTone == hz) R.string.ui_sweep_now_your_spot else R.string.ui_sweep_now, GraphicEq.formatFrequency(kotlin.math.round(heardTone))),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Palette.Text,
-            )
-        }
         if (failed) {
             Text(stringResource(R.string.ui_this_phone_wouldn_t_play_the_tone), style = MaterialTheme.typography.bodyMedium, color = Palette.Danger)
         }
+        // While comparing, what's playing this moment and what the buttons mean, as "too loud" alone didn't say
+        // whether it meant the spot or the notes around it (user report).
+        val spot = GraphicEq.formatFrequency(kotlin.math.round(hz))
+        if (comparing && playing) {
+            Text(
+                stringResource(R.string.ui_sweep_compare_how, spot),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Palette.Text,
+            )
+            val onSpot = heardTone == hz
+            Text(
+                if (onSpot) stringResource(R.string.ui_sweep_playing_spot, spot)
+                else stringResource(R.string.ui_sweep_playing_nearby, GraphicEq.formatFrequency(kotlin.math.round(heardTone))),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (onSpot) Palette.Lit else Palette.TextDim,
+            )
+        }
+        val marking = comparing && playing
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 enabled = playing,
                 onClick = { marks = Sweep.addMark(marks, hz, Sweep.TOO_LOUD_DB) },
                 modifier = Modifier.weight(1f).heightIn(min = 64.dp),
-            ) { Text(stringResource(R.string.ui_too_loud_here)) }
+            ) { Text(stringResource(if (marking) R.string.ui_sweep_spot_louder else R.string.ui_too_loud_here), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             FilledTonalButton(
                 enabled = playing,
                 onClick = { marks = Sweep.addMark(marks, hz, Sweep.TOO_QUIET_DB) },
                 modifier = Modifier.weight(1f).heightIn(min = 64.dp),
-            ) { Text(stringResource(R.string.ui_too_quiet_here)) }
+            ) { Text(stringResource(if (marking) R.string.ui_sweep_spot_quieter else R.string.ui_too_quiet_here), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
+        // A help for deciding, under the buttons it helps with, rather than a main control above them (user report).
+        TextButton(
+            enabled = playing,
+            onClick = {
+                climbing = false
+                comparing = !comparing
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(if (comparing) stringResource(R.string.ui_stop_comparing) else stringResource(R.string.ui_sweep_not_sure)) }
         SliderSetting(
             title = stringResource(R.string.ui_tone_level),
             tip = Help.sweepLevel,

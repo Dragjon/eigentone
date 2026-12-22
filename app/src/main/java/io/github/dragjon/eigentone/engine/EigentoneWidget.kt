@@ -28,9 +28,10 @@ class EigentoneWidget : AppWidgetProvider() {
 
         private fun views(context: Context): RemoteViews {
             val state = Repo.state.value
+            val on = state.enabled && AudioService.running
             return RemoteViews(context.packageName, R.layout.widget_eigentone).apply {
-                setTextViewText(R.id.widget_preset, if (state.enabled) state.current.name else context.getString(R.string.ui_mode_off))
-                setTextViewText(R.id.widget_power, context.getString(if (state.enabled) R.string.engine_turn_off else R.string.widget_turn_on))
+                setTextViewText(R.id.widget_preset, if (on) state.current.name else context.getString(R.string.ui_mode_off))
+                setTextViewText(R.id.widget_power, context.getString(if (on) R.string.engine_turn_off else R.string.widget_turn_on))
                 setTextViewText(R.id.widget_bypass, context.getString(if (state.bypass) R.string.engine_resume else R.string.widget_bypass))
                 setOnClickPendingIntent(
                     R.id.widget_preset,
@@ -58,7 +59,7 @@ class WidgetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             POWER -> {
-                val turnOn = !Repo.state.value.enabled
+                val turnOn = !(Repo.state.value.enabled && AudioService.running)
                 Repo.update { it.copy(enabled = turnOn) }
                 if (turnOn) start(context)
                 AudioService.requestTileRefresh(context)

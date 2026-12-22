@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -101,6 +102,16 @@ object Repo {
     /** The app playing audio, when notification access has been given. Set by the service. */
     val playingApp = MutableStateFlow<String?>(null)
 
+    /** Apps heard playing since Eigentone started, newest first, offered first when adding an app's preset. */
+    val recentApps = MutableStateFlow<List<String>>(emptyList())
+
+    /**
+     * The preset an app brought in, in place of the device's, and what was in use before it, so the sound goes back
+     * once an app without a preset plays. Otherwise YouTube's preset stayed on for Spotify (user report).
+     */
+    private var appBrought: String? = null
+    private var beforeApp: String? = null
+
     /** The app playing right now, or none while nothing plays, shown under the output in the strip. */
     val nowPlaying = MutableStateFlow<String?>(null)
 
@@ -144,20 +155,50 @@ object Repo {
         val saved = load(atomic)
         _state.value = saved?.migrated() ?: AppState(stateVersion = AppState.CURRENT_STATE_VERSION)
         committed = _state.value.current
-        _state.drop(1).debounce(400).onEach { save(it) }.launchIn(scope)
+        // What's saved depends on all three, so a change to any is written, by this one writer.
+        val first = Triple(_state.value, _deviceSaved.value, comparing.value)
+        combine(_state, _deviceSaved, comparing, ::Triple).dropWhile { it == first }
+            .debounce(400).onEach { save() }.launchIn(scope)
+    }
+
+    /** Writes anything still waiting now, as the app goes out of sight, where Android may close it without a word. */
+    fun flush() {
+        scope.launch { save() }
+    }
+
+    /**
+     * The sound as it was before a tool that plays previews opened, while one is open. The file keeps this, so a test
+     * cut short, by Android closing the app or the phone restarting, comes back as the person's own sound rather than
+     * as one side of a comparison, with their unsaved edits lost.
+     */
+    @Volatile private var beforePreview: AppState? = null
+
+    /** Called by a tool as it opens, with the state before it changed anything, and with null as it closes. */
+    fun holdSaved(before: AppState?) {
+        beforePreview = before
     }
 
     private fun load(atomic: AtomicFile): AppState? = try {
         if (atomic.baseFile.exists()) {
-            json.decodeFromString<AppState>(atomic.readFully().decodeToString())
+            StateReader.read(atomic.readFully().decodeToString(), json)?.also { (_, lost) ->
+                // Kept aside, as what couldn't be read is about to be saved over.
+                if (lost.isNotEmpty()) {
+                    Log.w(TAG, "Parts of the saved state were unreadable: $lost")
+                    keepAside(atomic)
+                }
+            }?.state ?: throw IllegalStateException("not a saved state")
         } else {
             null
         }
     } catch (e: Exception) {
         // Kept aside before anything saves over it, so the presets can still be recovered.
         Log.w(TAG, "Saved state unreadable, using defaults", e)
-        runCatching { atomic.baseFile.copyTo(File(atomic.baseFile.parentFile, "state.json.bad"), overwrite = true) }
+        keepAside(atomic)
         null
+    }
+
+    private fun keepAside(atomic: AtomicFile) {
+        runCatching { atomic.baseFile.copyTo(File(atomic.baseFile.parentFile, "state.json.bad"), overwrite = true) }
     }
 
     /**
@@ -176,13 +217,26 @@ object Repo {
         if (_deviceSaved.value == DeviceSettings.of(_state.value)) _deviceSaved.value = null
     }
 
-    /** Keeps the device tab's changes. */
+    /** Keeps the device tab's changes. Returns what was saved before them, for [unsaveDevice], or null with none. */
     @Synchronized
-    fun saveDevice() {
-        if (_deviceSaved.value == null) return
-        _deviceSaved.value = null
-        val now = _state.value
-        scope.launch { save(now) }
+    fun saveDevice(): DeviceSettings? = _deviceSaved.value.also { _deviceSaved.value = null }
+
+    /** Takes a save back: the changes stay, waiting to be saved again over [saved]. */
+    @Synchronized
+    fun unsaveDevice(saved: DeviceSettings) {
+        if (_deviceSaved.value == null && DeviceSettings.of(_state.value) != saved) _deviceSaved.value = saved
+    }
+
+    /**
+     * Changes a device setting for good, from somewhere other than the device tab, such as a hearing check. Made to the
+     * waiting changes' saved side too: written to the live state alone, the file kept the old value, so it was lost
+     * once the app closed.
+     */
+    @Synchronized
+    fun updateDevice(transform: (AppState) -> AppState) {
+        _deviceSaved.value = _deviceSaved.value?.let { DeviceSettings.of(transform(it.applyTo(_state.value))) }
+        _state.update(transform)
+        if (_deviceSaved.value == DeviceSettings.of(_state.value)) _deviceSaved.value = null
     }
 
     /** Puts the device settings back as they were saved, returning the changes dropped so they can be restored. */
@@ -200,11 +254,22 @@ object Repo {
     /** Brings back device changes that were just discarded, as changes waiting to be saved again. */
     fun restoreDevice(dropped: DeviceSettings) = editDevice { dropped.applyTo(it) }
 
-    private fun save(value: AppState) {
+    private val saveLock = Any()
+    private var lastSaved: AppState? = null
+
+    /** What the file should hold now: device changes waiting to be saved, and a tool's preview, aren't written. */
+    @Synchronized
+    internal fun toSave(): AppState {
+        val now = _state.value
+        val settled = _deviceSaved.value?.applyTo(now) ?: now
+        val before = beforePreview?.takeIf { comparing.value } ?: return settled
+        return settled.copy(current = before.current, bypass = before.bypass)
+    }
+
+    private fun save(): Unit = synchronized(saveLock) {
         val atomic = file ?: return
-        // Device changes waiting to be saved aren't written yet.
-        @Suppress("NAME_SHADOWING")
-        val value = _deviceSaved.value?.applyTo(value) ?: value
+        val value = toSave()
+        if (value == lastSaved) return
         val stream = try {
             atomic.startWrite()
         } catch (e: Exception) {
@@ -214,6 +279,7 @@ object Repo {
         try {
             stream.write(json.encodeToString(AppState.serializer(), value).encodeToByteArray())
             atomic.finishWrite(stream)
+            lastSaved = value
         } catch (e: Exception) {
             Log.w(TAG, "Could not save state", e)
             atomic.failWrite(stream)
@@ -344,6 +410,8 @@ object Repo {
     fun resetSound() {
         unsaved.clear()
         _editedIds.value = emptySet()
+        // Device changes waiting to be saved are reset too, so they mustn't come back from what was saved.
+        _deviceSaved.value = null
         commit()
         _state.update { it.resetSound() }
         commit()
@@ -365,8 +433,11 @@ object Repo {
         return copy
     }
 
+    /** Deletes a preset, returning a way to bring back it alone, whatever else has changed since. */
     @Synchronized
-    fun deletePreset(id: String) {
+    fun deletePreset(id: String): () -> Unit {
+        val before = _state.value
+        val edits = unsaved[id]
         forgetEdits(id)
         _state.update { s ->
             s.copy(
@@ -375,6 +446,15 @@ object Repo {
                 appProfiles = s.appProfiles.filterValues { it != id },
                 favorites = s.favorites - id,
             )
+        }
+        return {
+            synchronized(this) {
+                _state.update { it.withPresetBack(id, before) }
+                if (edits != null) {
+                    unsaved[id] = edits
+                    _editedIds.value = unsaved.keys.toSet()
+                }
+            }
         }
     }
 
@@ -441,6 +521,20 @@ object Repo {
             val layer = if (s.stackAppPresets && packageName == playingApp.value) presetId else s.appLayerId
             s.copy(appProfiles = profiles, appLayerId = layer)
         }
+        // In place of the device's, the app playing now takes it at once too, as it would at its next start.
+        val state = _state.value
+        if (!state.stackAppPresets && packageName == playingApp.value && presetId != null && state.current.id != presetId) {
+            findPreset(presetId)?.let { bringForApp(it) }
+        }
+    }
+
+    /** Loads an app's preset in place of the device's, noting what to go back to. */
+    private fun bringForApp(preset: Preset) {
+        // A preset picked by hand since the last app brought one is what's in use now, and what to go back to.
+        val current = _state.value.current.id
+        if (appBrought == null || current != appBrought) beforeApp = current
+        loadPreset(preset)
+        appBrought = preset.id
     }
 
     /** Adds a preset from a share code and starts using it. Returns false if the code isn't valid. */
@@ -460,6 +554,7 @@ object Repo {
         if (toolBusy) return
         if (playingApp.value == packageName) return
         playingApp.value = packageName
+        if (packageName != null) recentApps.value = (listOf(packageName) + recentApps.value.filter { it != packageName }).take(RECENT_APPS)
         val state = _state.value
         val preset = packageName?.let { state.appProfiles[it] }?.let(::findPreset)
         if (state.stackAppPresets) {
@@ -467,12 +562,30 @@ object Repo {
             _state.update { it.copy(appLayerId = preset?.id) }
             return
         }
-        if (preset != null && state.current.id != preset.id) loadPreset(preset)
+        if (preset != null) {
+            if (state.current.id != preset.id) bringForApp(preset)
+            return
+        }
+        // An app without a preset of its own: the sound an app brought in goes back to the device's, or to what was in
+        // use before, unless it's been changed since.
+        backFromApp()
+    }
+
+    /** Puts back what an app's preset took the place of, unless the sound has been changed since. */
+    private fun backFromApp() {
+        val state = _state.value
+        val brought = appBrought ?: return
+        appBrought = null
+        if (state.current.id != brought) return
+        val back = Profiles.presetIdFor(state, output.value.key) ?: beforeApp
+        back?.let(::findPreset)?.let(::loadPreset)
     }
 
     /** Turns layering app presets over the device's on or off, taking effect for the app playing now. */
     fun setStacking(on: Boolean) {
         val app = playingApp.value
+        // Layered over the device's preset, which an app's may have taken the place of.
+        if (on) backFromApp()
         _state.update { s -> s.copy(stackAppPresets = on, appLayerId = if (on) app?.let { s.appProfiles[it] } else null) }
     }
 
@@ -498,8 +611,26 @@ object Repo {
     fun restoreBackup(text: String): Boolean {
         val backup = BackupCodec.decode(text) ?: return false
         // Edits waiting on a preset the backup replaces belong to the old version.
-        synchronized(this) { backup.presets.forEach { forgetEdits(it.id) } }
-        _state.update { BackupCodec.merge(it, backup) }
+        synchronized(this) {
+            backup.presets.forEach { forgetEdits(it.id) }
+            val current = _state.value.current
+            val untouched = PresetSame.same(findPreset(current.id), current)
+            commit()
+            updateDevice { BackupCodec.merge(it, backup) }
+            // The preset in use plays as restored. Left as it was, it showed as edited, and Save put the old one back.
+            if (untouched) findPreset(current.id)?.let { restored -> _state.update { it.copy(current = restored) } }
+            commit()
+        }
         return true
     }
+
+    /** Takes back a restore, from [before] it and just [after], keeping presets made since. */
+    @Synchronized
+    fun undoRestore(before: AppState, after: AppState) {
+        updateDevice { BackupCodec.unmerge(it, before, after) }
+        commit()
+    }
+
+    /** How many recently played apps are offered first. */
+    private const val RECENT_APPS = 8
 }

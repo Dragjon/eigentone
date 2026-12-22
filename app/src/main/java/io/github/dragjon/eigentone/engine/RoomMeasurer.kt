@@ -32,7 +32,10 @@ class RoomMeasurer(context: Context) {
         .build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(attributes)
+        // A call or another app's sound would be measured as part of the room.
+        .setOnAudioFocusChangeListener { change -> if (change < 0) cutOff = true }
         .build()
+    @Volatile private var cutOff = false
 
     /** The microphone that will be used: a USB one if plugged in, otherwise the phone's own. */
     fun microphone(): AudioDeviceInfo? =
@@ -89,7 +92,12 @@ class RoomMeasurer(context: Context) {
             recorder.release()
             return@withContext null
         }
-        audio.requestAudioFocus(focus)
+        cutOff = false
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            player.release()
+            recorder.release()
+            return@withContext null
+        }
         val recording = FloatArray(signal.size)
         try {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) return@withContext null
@@ -100,7 +108,7 @@ class RoomMeasurer(context: Context) {
                 launch {
                     var written = 0
                     val chunk = rate / 20
-                    while (written < signal.size) {
+                    while (written < signal.size && !cutOff) {
                         ensureActive()
                         val n = player.write(signal, written, minOf(chunk, signal.size - written), AudioTrack.WRITE_BLOCKING)
                         if (n <= 0) break
@@ -109,7 +117,7 @@ class RoomMeasurer(context: Context) {
                 }
                 val buffer = ShortArray(rate / 20)
                 var read = 0
-                while (read < recording.size) {
+                while (read < recording.size && !cutOff) {
                     ensureActive()
                     val n = recorder.read(buffer, 0, minOf(buffer.size, recording.size - read))
                     if (n <= 0) break
@@ -118,7 +126,7 @@ class RoomMeasurer(context: Context) {
                     onProgress(read.toFloat() / recording.size)
                 }
             }
-            recording
+            recording.takeUnless { cutOff }
         } catch (e: Exception) {
             Log.w(TAG, "Measurement stopped", e)
             null

@@ -96,4 +96,19 @@ class ThemeColorsTest {
     fun resettingTheSoundLeavesTheThemeAlone() {
         assertEquals(ThemeMode.LIGHT, AppState(themeMode = ThemeMode.LIGHT).resetSound().themeMode)
     }
+
+    @Test
+    fun theSafeVolumeRingIsTheDotsHueAndNeverMoreVivid() {
+        val oklab = androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab
+        fun parts(c: androidx.compose.ui.graphics.Color) = c.convert(oklab).let {
+            Triple(it.red, kotlin.math.hypot(it.green, it.blue), Math.toDegrees(kotlin.math.atan2(it.blue, it.green).toDouble()))
+        }
+        for ((dot, dark) in listOf(0xFFB35300 to false, 0xFFFFC24A to true, 0xFF415F91 to false, 0xFFAAC7FF to true, 0xFFD0BCFF to true)) {
+            val (l, c, h) = parts(androidx.compose.ui.graphics.Color(dot))
+            val (ringL, ringC, ringH) = parts(shadeTowardsPage(androidx.compose.ui.graphics.Color(dot), dark))
+            org.junit.Assert.assertTrue(if (dark) ringL < l else ringL > l)
+            org.junit.Assert.assertTrue("$ringC against $c", ringC < c)
+            org.junit.Assert.assertEquals(h, ringH, 3.0)
+        }
+    }
 }

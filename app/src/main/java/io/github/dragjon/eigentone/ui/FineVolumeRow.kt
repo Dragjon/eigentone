@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,11 +63,15 @@ fun FineVolumeRow(state: AppState) {
         }
     }
     var index by remember { mutableIntStateOf(audio.getStreamVolume(stream)) }
-    // Follows the phone's buttons while it's showing.
-    LaunchedEffect(Unit) {
-        while (true) {
-            index = audio.getStreamVolume(stream)
-            kotlinx.coroutines.delay(FOLLOW_MS)
+    // Follows the phone's buttons while it's showing, and only then: it went on checking with the app closed and the
+    // screen off, waking the phone 4 times a second (measured on a Galaxy A54).
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                index = audio.getStreamVolume(stream)
+                kotlinx.coroutines.delay(FOLLOW_MS)
+            }
         }
     }
     val fine = state.enabled

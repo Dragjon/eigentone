@@ -60,7 +60,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -182,7 +181,7 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
             // The open drawer lies over the page, and a touch on its gaps, padding or dividers, where nothing of its
             // own listens, went through to the control beneath (user report). Listening here, without consuming,
             // makes the whole card the one touched, so the page below never hears it while the rows still do.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+            .holdsTouches(),
     ) {
     // Ripples and icons stay light on the green whichever theme the page uses.
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Palette.StripText) {

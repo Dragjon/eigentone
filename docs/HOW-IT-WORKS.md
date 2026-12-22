@@ -69,7 +69,7 @@ flowchart LR
     C --> F["Your headphones"]
 ```
 
-The helper is started over wireless debugging, the way the Shizuku app starts, and lends Eigentone the shell's audio routing permission and two for the Bluetooth codec, so the stage keeps running in Eigentone's own process with wireless debugging off. The stage adds about 90 ms, and only runs while one of its effects is on. Video and game apps can be left out so they stay in sync. Crossfeed feeds the lows below 700 Hz across, as bs2b does, at its strongest setting at 100%.
+The helper is started over wireless debugging, the way the Shizuku app starts, and lends Eigentone the shell's audio routing permission and two for the Bluetooth codec, so the stage keeps running in Eigentone's own process with wireless debugging off. The stage adds about 200 ms, and only runs while one of its effects is on. Video and game apps can be left out so they stay in sync. Crossfeed feeds the lows below 700 Hz across, as bs2b does, at its strongest setting at 100%.
 
 ## What a preset holds
 
@@ -99,7 +99,7 @@ Opposite pushes always add, so they partly cancel. Comparisons such as *Find my 
 
 Preset changes morph rather than jump (`data/GainRamp.kt`). Bands and the input level move together in steps of at most 4 dB, so if the old and new sounds are each safe from clipping, so is every step between them. The compressor fades along with it, in level, ratio and crossovers.
 
-Bypass, comparisons and the hearing check still switch at once, because a fair comparison needs an instant switch.
+Comparisons and the hearing check still switch at once, because a fair comparison needs an instant switch.
 
 ## Loudness matching
 
@@ -115,6 +115,10 @@ The phone has one compressor, so three features share it, in this order of prior
 1. **Night mode**, while it's on
 2. **The compressor**, set by hand
 3. **The volume leveller**
+
+## Bass on Android's EQ
+
+Android's EQ splits the sound into blocks and turns each step of frequency up or down on its own. At 48 kHz the steps are 47 Hz apart, or 94 Hz with **Low latency**, far wider than Eigentone's 128 bands in the bass, so only a few bands there are ever used. `dsp/CurveMapper.kt` works out what each step needs, allowing for how steps blend into their neighbours, and gives it to the band that reaches that step. Shelves and broad bells then play close to the curve. A bass filter narrower than a step comes out wider and weaker than drawn.
 
 ## The graphic EQ
 
@@ -138,9 +142,9 @@ They can be searched and filtered by category, or by traits calculated from each
 
 ## Listening tests
 
-**Find my sound** narrows bass, vocals, treble and space through level-matched A/B choices. Its ranges follow Harman's published headphone preference research. It finds a preference for this music and these headphones, not an objectively best sound.
+**Find my sound** narrows bass, vocals, treble and space through blind, level-matched A/B choices. Two answers place each taste between no change and 4 dB, and it keeps the middle of the stretch they point to. Its ranges follow Harman's published headphone preference research. It finds a preference for this music and these headphones, not an objectively best sound.
 
-The **hearing check** finds a threshold per frequency and ear with a "down 10, up 5" method, capped at -15 dBFS. Levels are relative to the phone's volume, so only the differences between them are used, and the curve corrects half of those.
+The **hearing check** finds a threshold per frequency and ear with a "down 10, up 5" method, capped at -15 dBFS. A level counts once it's been heard twice on the way up from silence, so one lucky guess doesn't set it. Results are compared with the quietest a normal ear hears at each frequency (ISO 226), so an ear with nothing wrong gets no correction. Levels are relative to the phone's volume, so only the differences between them are used, and the curve corrects half of those.
 
 ## Ear correction
 

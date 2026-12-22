@@ -50,7 +50,7 @@ fun AppVolumesSection(state: AppState) {
             title = stringResource(R.string.ui_even_out_apps),
             tip = Help.evenOutApps,
             checked = state.evenOutApps,
-            detail = if (state.evenOutApps) stringResource(R.string.ui_uses_shell) else stringResource(R.string.ui_even_out_apps_detail),
+            detail = if (state.evenOutApps) stringResource(R.string.ui_uses_shell) else shellDetail(stringResource(R.string.ui_even_out_apps_detail)),
             onOpen = { openEffect("Shell") },
             openLabel = stringResource(R.string.ui_open_shell_access),
         ) { on -> Repo.update { it.copy(evenOutApps = on) } }
@@ -108,12 +108,12 @@ fun AppVolumesSection(state: AppState) {
         ActionRow(
             stringResource(R.string.ui_app_volume_add),
             Help.appVolume,
-            detail = when {
+            detail = shellDetail(when {
                 !ready -> stringResource(R.string.ui_app_volume_needs_shell)
                 error != null -> stringResource(R.string.ui_app_volume_failed, error.orEmpty())
                 apps.isEmpty() -> stringResource(R.string.ui_app_volume_detail)
                 else -> stringResource(R.string.ui_uses_shell)
-            },
+            }),
             enabled = ready,
             onOpen = { openEffect("Shell") },
             openLabel = stringResource(R.string.ui_open_shell_access),

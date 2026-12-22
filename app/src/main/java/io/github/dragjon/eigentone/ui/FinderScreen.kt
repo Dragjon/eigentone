@@ -69,10 +69,13 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     var step by remember { mutableStateOf(FinderStep.INTRO) }
     var finder by remember { mutableStateOf<SoundFinder?>(null) }
     var start by remember { mutableStateOf(before.current) }
+    // The whole test plays this far down, so no side is held back by the limiter.
+    var belowDb by remember { mutableStateOf(0.0) }
     var finding by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
 
+    KeepSavedSound(before)
     DisposableEffect(step) {
         Repo.comparing.value = step != FinderStep.INTRO
         onDispose { Repo.comparing.value = false }
@@ -89,7 +92,10 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
         onClose()
     }
 
-    fun begin(from: Preset) {
+    fun begin(picked: Preset) {
+        // With its Strength built in, so what each question changes plays at its full size.
+        val from = picked.copy(tone = SoundFinder.atFullStrength(picked.tone))
+        belowDb = SoundFinder.roomFor(from, SoundFinder.widest(from.tone), state.autoHeadroom)
         if (!state.enabled) onSetEnabled(true)
         Repo.update { it.copy(bypass = false, guidedSetupSeen = true, current = from) }
         start = from
@@ -98,10 +104,16 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
         step = FinderStep.COMPARE
     }
 
-    BackHandler { cancel() }
+    // Answers take minutes to give, so stopping partway asks first.
+    var confirming by remember { mutableStateOf(false) }
+    fun back() {
+        if (step == FinderStep.COMPARE && progress > 0 || step == FinderStep.FINAL) confirming = true else cancel()
+    }
+    BackHandler { back() }
+    if (confirming) StopTestDialog(onStop = ::cancel, onKeepGoing = { confirming = false })
 
     val roundProgress = finder?.takeIf { step == FinderStep.COMPARE }?.let { progress.toFloat() / it.totalRounds }
-    ToolScreen(title = stringResource(R.string.ui_find_my_sound), onBack = ::cancel, spacing = 16.dp, progress = roundProgress) {
+    ToolScreen(title = stringResource(R.string.ui_find_my_sound), onBack = ::back, spacing = 16.dp, progress = roundProgress) {
         // Each step slides in as the last one leaves.
         ToolSteps(step) { shown ->
         when (shown) {
@@ -118,11 +130,16 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     progress = progress,
                     start = start,
                     autoHeadroom = state.autoHeadroom,
+                    belowDb = belowDb,
                     onAnswered = {
                         progress++
                         if (active.isDone) step = FinderStep.FINAL
                     },
-                    onCancel = ::cancel,
+                    onUndo = {
+                        active.undo()
+                        progress--
+                    },
+                    onCancel = ::back,
                 )
             }
             FinderStep.FINAL -> finder?.let { active ->
@@ -130,6 +147,13 @@ fun FinderScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     previous = before.current,
                     result = start.copy(tone = active.result()),
                     autoHeadroom = state.autoHeadroom,
+                    belowDb = belowDb,
+                    onUndo = {
+                        active.undo()
+                        progress--
+                        step = FinderStep.COMPARE
+                    },
+                    onStop = ::back,
                     onKeepPrevious = ::cancel,
                     onUseNew = {
                         Repo.edit { start.copy(tone = active.result()) }
@@ -219,16 +243,23 @@ private fun Compare(
     progress: Int,
     start: Preset,
     autoHeadroom: Boolean,
+    belowDb: Double,
     onAnswered: () -> Unit,
+    onUndo: () -> Unit,
     onCancel: () -> Unit,
 ) {
     var side by remember(progress) { mutableStateOf<Choice?>(null) }
+    var heardB by remember(progress) { mutableStateOf(false) }
+    // Which card holds the smaller amount is random, or A always meant less and stopped being a blind choice.
+    val swapped = remember(progress) { kotlin.random.Random.nextBoolean() }
+    fun real(card: Choice) = if (!swapped) card else if (card == Choice.A) Choice.B else Choice.A
     val round = finder.current ?: return
 
     fun play(choice: Choice) {
         side = choice
+        if (choice == Choice.B) heardB = true
         // Level matched, so the choice is about tone rather than which one is louder.
-        val matched = SoundFinder.levelMatched(start, finder.preview(choice), start, autoHeadroom)
+        val matched = SoundFinder.levelMatched(start, finder.preview(real(choice)), start, autoHeadroom, belowDb)
         Repo.edit { matched }
     }
 
@@ -253,9 +284,10 @@ private fun Compare(
     }
     val pick = side
     Button(
-        enabled = pick != null,
+        // Once both have played, as there's nothing to compare before that.
+        enabled = pick != null && heardB,
         onClick = {
-            finder.choose(pick ?: Choice.A)
+            finder.choose(real(pick ?: Choice.A))
             onAnswered()
         },
         modifier = Modifier
@@ -263,6 +295,7 @@ private fun Compare(
             .heightIn(min = 52.dp),
     ) { Text(stringResource(if (pick == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
     FilledTonalButton(
+        enabled = heardB,
         onClick = {
             finder.choose(Choice.NO_PREFERENCE)
             onAnswered()
@@ -271,7 +304,7 @@ private fun Compare(
             .fillMaxWidth()
             .heightIn(min = 48.dp),
     ) { Text(stringResource(R.string.ui_i_can_t_hear_a_difference)) }
-    TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_stop_and_undo)) }
+    UndoOrStop(canUndo = progress > 0, onUndo = onUndo, onStop = onCancel)
 }
 
 @Composable
@@ -317,16 +350,24 @@ private fun FinalChoice(
     previous: Preset,
     result: Preset,
     autoHeadroom: Boolean,
+    belowDb: Double,
+    onUndo: () -> Unit,
+    onStop: () -> Unit,
     onKeepPrevious: () -> Unit,
     onUseNew: () -> Unit,
 ) {
-    // Starts on the left card, as every comparison does.
-    var hearingNew by remember { mutableStateOf(false) }
-    fun hear(new: Boolean) {
-        hearingNew = new
-        Repo.edit { if (new) SoundFinder.levelMatched(result, result.tone, previous, autoHeadroom) else previous }
+    // Blind, as in Refine my sound: told which was new, people judged the name as much as the sound.
+    val newIsA = remember { kotlin.random.Random.nextBoolean() }
+    var side by remember { mutableStateOf(Choice.A) }
+    var heardB by remember { mutableStateOf(false) }
+    val hearingNew = (side == Choice.A) == newIsA
+    fun play(choice: Choice) {
+        side = choice
+        if (choice == Choice.B) heardB = true
+        val preset = if ((choice == Choice.A) == newIsA) result else previous
+        Repo.edit { SoundFinder.levelMatched(preset, preset.tone, previous, autoHeadroom, belowDb) }
     }
-    LaunchedEffect(Unit) { hear(false) }
+    LaunchedEffect(Unit) { play(Choice.A) }
 
     Text(stringResource(R.string.ui_one_last_comparison), style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
     Text(
@@ -337,16 +378,26 @@ private fun FinalChoice(
     NothingPlayingHint()
     val musicActive = rememberMusicActive()
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SideCard(stringResource(R.string.ui_what_i_had), !hearingNew, musicActive, Modifier.weight(1f)) { hear(false) }
-        SideCard(stringResource(R.string.ui_new), hearingNew, musicActive, Modifier.weight(1f)) { hear(true) }
+        SideCard("A", side == Choice.A, musicActive, Modifier.weight(1f)) { play(Choice.A) }
+        SideCard("B", side == Choice.B, musicActive, Modifier.weight(1f)) { play(Choice.B) }
     }
     // One answer, for the sound that's playing, as in the other comparisons.
     Button(
+        enabled = heardB,
         onClick = if (hearingNew) onUseNew else onKeepPrevious,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
-    ) { Text(stringResource(if (hearingNew) R.string.ui_use_the_new_sound else R.string.ui_keep_what_i_had)) }
+    ) { Text(stringResource(if (side == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
+    // Hearing no difference keeps the sound that was there.
+    FilledTonalButton(
+        enabled = heardB,
+        onClick = onKeepPrevious,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+    ) { Text(stringResource(R.string.ui_i_can_t_hear_a_difference)) }
+    UndoOrStop(canUndo = true, onUndo = onUndo, onStop = onStop)
 }
 
 private fun describe(trait: Trait, value: Double): String {

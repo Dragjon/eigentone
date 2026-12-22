@@ -151,6 +151,17 @@ class LiveLevel(private val windowMs: Long = WINDOW_MS) {
         /** How much is kept before the window: the 3 seconds a point looks back over, and the smoothing's reach. */
         const val KEPT_BEFORE_MS = SHORT_TERM_MS + (SMOOTH_STEPS + 1) * BAND_STEP_MS
 
+        /** How far above the line the sound has to be before Safe volume's ring stirs, and where it's at its largest. */
+        const val RING_FROM_DB = 3.0
+        const val RING_FULL_DB = 12.0
+
+        /**
+         * How far Safe volume's ring opens, from 0 at rest to 1, for sound [aboveDb] over the 3-second line. Small rises
+         * leave it still, as music is always a decibel or two either side of its line and following that made it jitter
+         * (user request). It starts from nothing at the edge, so a rise just past it doesn't make the ring jump.
+         */
+        fun ringShare(aboveDb: Double): Float = ((aboveDb - RING_FROM_DB) / (RING_FULL_DB - RING_FROM_DB)).coerceIn(0.0, 1.0).toFloat()
+
         /** The likely level at the ear for a reading: the estimate, moved by how far the music is from its average. */
         fun atEar(estimateDb: Double, rmsDb: Float, averageDb: Float): Double =
             estimateDb + (rmsDb - averageDb).toDouble().coerceIn(-MAX_BELOW_DB, MAX_ABOVE_DB)

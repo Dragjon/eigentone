@@ -2,7 +2,7 @@
 
 [← Equaliser tab](02-equaliser.md) · [Guide contents](README.md) · [Next: Presets tab →](04-presets.md)
 
-**On this page:** [Preset level](#preset-level) · [Tone](#tone) · [Space](#space) · [Width](#width) · [Keep video and games in sync](#keep-video-and-games-in-sync) · [Crossfeed](#crossfeed) · [Mono](#mono) · [Studio](#studio) · [Reverb](#reverb) · [Clarity](#clarity) · [Compressor](#compressor)
+**On this page:** [Preset level](#preset-level) · [Tone](#tone) · [Space](#space) · [Width](#width) · [Crossfeed](#crossfeed) · [Mono](#mono) · [Studio](#studio) · [Reverb](#reverb) · [Clarity](#clarity) · [Compressor](#compressor)
 
 Everything on the Effects tab belongs to the preset in use and is saved with it. A note at the top of the tab names the preset you're changing. Each section folds closed, and its summary line says what's on, such as *Studio 100%* or *Punchy*.
 
@@ -60,7 +60,7 @@ Only appears on presets from an earlier version that had a second bass control, 
 
 ## Space
 
-Where the sound seems to be. It holds Width, then Crossfeed and Mono, then Studio and Reverb, then the two sync switches.
+Where the sound seems to be. It holds Width, then Crossfeed and Mono, then Studio and Reverb.
 
 ### Width
 
@@ -69,25 +69,12 @@ Where the sound seems to be. It holds Width, then Crossfeed and Mono, then Studi
 | Kind | How it works | Delay | Needs |
 |---|---|---|---|
 | **Gentle** | Leans small frequency ranges left and right with the EQ. Subtle, and it can move a centred voice slightly | None | Nothing |
-| **Real** | Makes what differs between left and right louder, up to twice as loud, so everything already in stereo spreads out while the centre stays put. Bass stays centred | About 90 ms | Shell. Gentle stands in until shell access is running |
+| **Real** | Makes what differs between left and right louder, up to twice as loud, so everything already in stereo spreads out while the centre stays put. Bass stays centred | About 200 ms | Shell. Gentle stands in until shell access is running |
 | **Surround** | Your phone's own virtual surround, which tries to move the sound outside your head. The strongest, but it varies by phone and can colour the sound | Depends on the phone | Nothing. If your phone refuses it, Gentle takes over |
 
 The slider under it is labelled **Stereo width** or **Virtual surround**, depending on the kind. Higher values can make vocals feel less centred. None of these track head movement or create real surround channels.
 
 Surround uses an effect Android has deprecated, so a future Android version could remove it.
-
-### Keep video and games in sync
-
-Two switches at the end of the Space section. Unlike the rest of this tab, they apply to every preset.
-
-Real width, Crossfeed, Studio and Reverb through shell access work on the sound **after** an app has played it, which delays it by about 90 ms in a way the app can't see. Music doesn't mind. In a video, though, the sound falls behind the picture, most of all on Bluetooth, which adds its own delay. And a game can't hold its picture back at all, so a shot or a jump sounds late.
-
-| Switch | What it does |
-|---|---|
-| **Keep video in sync** | Apps that play video, such as YouTube, Netflix and your gallery, skip Width, Crossfeed, Studio and Reverb, and stay in sync |
-| **Keep games in sync** | Games skip them too. This covers apps that call themselves games, and sound any app marks as a game's |
-
-Your EQ and everything else still apply to those apps. While Mono is blending, both switches pause, because hearing both sides matters more than sync.
 
 ### Crossfeed
 
@@ -95,7 +82,7 @@ Your EQ and everything else still apply to those apps. While Mono is blending, b
 
 Crossfeed sends some of each side's lower sound to the other ear, a fraction of a millisecond later, as speakers would. Sound in the centre, such as vocals and bass, isn't changed, so the tone stays as it was. Higher values bring the sides further in. At full it matches the strongest setting of bs2b, the crossfeed most players use, and its milder settings sit lower on the slider.
 
-It adds about 90 ms to media. Calls, alarms and notifications are left as they are.
+It adds about 200 ms to media. Calls, alarms and notifications are left as they are.
 
 ### Mono
 
@@ -107,7 +94,7 @@ It adds about 90 ms to media. Calls, alarms and notifications are left as they a
 
 It's saved with the preset, so an app's preset can turn it on only while that app plays, whether layered or not.
 
-Android's effects work on each channel alone, so no EQ app can mix them as an effect. Eigentone blends media, games and other apps' sound through shell access, as it plays, and leaves calls, alarms and notifications as they are. It adds about 90 ms, so speech in videos can land slightly late. For calls too, turn on **Mono audio** in Android's accessibility settings.
+Android's effects work on each channel alone, so no EQ app can mix them as an effect. Eigentone blends media, games and other apps' sound through shell access, as it plays, and leaves calls, alarms and notifications as they are. It adds about 200 ms, so speech in videos can land slightly late. For calls too, turn on **Mono audio** in Android's accessibility settings.
 
 Bypass, turning Eigentone off and the hearing check all turn it off for as long as they last.
 
@@ -127,7 +114,7 @@ If you use the Shizuku app instead of Eigentone's own pairing, **Allow in Shizuk
 | **Studio** slider (Mix) | At 100% you hear only the impulse response. Lower mixes in the plain sound. The level is matched, so turning it on shouldn't jump in loudness |
 | **Impulse response** | Opens the Studio library to choose one |
 
-It adds about 100 ms to media, so video may be slightly out of sync unless you turn on Keep video in sync.
+It adds about 200 ms to media, so video may be slightly out of sync unless you turn on [Keep video in sync](06-settings.md#video-and-games).
 
 #### The Studio library
 
@@ -176,7 +163,7 @@ Adds the echo of a room. Choose **Off**, **Small room**, **Medium room**, **Larg
 
 Where it reaches depends on shell access.
 
-- **With shell access running**, it reaches every app's media, through the same capture as Real width and crossfeed, which adds about 90 ms.
+- **With shell access running**, it reaches every app's media, through the same capture as Real width and crossfeed, which adds about 200 ms.
 - **Without it**, Android only allows reverb on apps that announce their audio to equaliser apps. The section says which apps it reaches.
 
 The EQ still applies to everything either way. Bypass turns reverb off.

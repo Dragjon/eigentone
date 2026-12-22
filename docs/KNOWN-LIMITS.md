@@ -10,7 +10,8 @@ What Android doesn't let an app do without root, and how Eigentone works around 
 |---|---|---|
 | EQ in your headphones adds to Eigentone's | It runs on the headphones themselves | Reminds you to set it flat |
 | Stereo width is subtle without shell access | Android won't let an app's effects mix one channel into the other | Real width, crossfeed and mono through shell access, otherwise leans ranges left and right with an EQ per channel |
-| Shell effects add about 90 ms | They work on the sound after an app has played it | Video and games can skip them and stay in sync |
+| Very narrow bass filters come out wider and weaker | Android's EQ works in steps of 47 Hz, or 94 Hz with Low latency | Sets each step so the bass comes as close to the curve as it can |
+| Shell effects add about 200 ms | They work on the sound after an app has played it | Video and games can skip them and stay in sync |
 | Shell access stops when the phone restarts | Android ends what the shell started | Starts again by itself on Wi-Fi, switching wireless debugging on for about half a minute |
 | The volume buttons keep Android's steps | Apps can't change the steps the buttons use | Volume in 1% steps from the strip's drawer |
 | Safe volume is an estimate | Android doesn't tell apps how loud it is at your ears | Works it out from the volume, the headphones and the EQ, give or take about 5 dBA |
@@ -32,7 +33,7 @@ EQ in the headphones adds to Eigentone, because it runs on the headphones themse
 
 Android's effects process each channel on its own, so an app's effect can't mix one into the other. Without shell access, **Stereo width** (`data/StereoWidth.kt`) leans frequency ranges left and right using a separate EQ per channel, cutting the side a range leans away from rather than boosting the other, so it never lowers the overall volume.
 
-With shell access, Eigentone reroutes media into a loopback, which Android allows the shell, and mixes the channels itself (`shell/ShellEngine.kt`, `dsp/StereoStage.kt`). That gives real width, crossfeed, mono, Studio and reverb for every app. It adds about 90 ms, so speech in videos can land slightly late, which is why video and game apps can skip it. Calls, alarms and notifications aren't rerouted.
+With shell access, Eigentone reroutes media into a loopback, which Android allows the shell, and mixes the channels itself (`shell/ShellEngine.kt`, `dsp/StereoStage.kt`). That gives real width, crossfeed, mono, Studio and reverb for every app. It adds about 200 ms, so speech in videos can land slightly late, which is why video and game apps can skip it. Calls, alarms and notifications aren't rerouted.
 
 > [!TIP]
 > For mono on calls too, use Android's own setting: **Settings → Accessibility → Audio → Mono audio**, or on Samsung phones **Settings → Accessibility → Hearing enhancements → Mono audio**.
@@ -77,4 +78,4 @@ Session 0 is deprecated by Android and varies by phone. Eigentone falls back to 
 
 ## Studio, no longer shelved
 
-Studio mode was first tried with playback capture, which couldn't capture Spotify and stuttered (`capturelab/` holds the experiment). Shell access reroutes every app's media instead, so Studio now plays everything through an impulse response, with about 100 ms of delay.
+Studio mode was first tried with playback capture, which couldn't capture Spotify and stuttered (`capturelab/` holds the experiment). Shell access reroutes every app's media instead, so Studio now plays everything through an impulse response, with about 200 ms of delay.

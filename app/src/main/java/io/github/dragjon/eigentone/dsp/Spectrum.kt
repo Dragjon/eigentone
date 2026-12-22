@@ -8,6 +8,9 @@ import kotlin.math.max
 object Spectrum {
     private const val FLOOR_DB = -72.0
 
+    /** Too short a bar to see, so a fall ends at nothing rather than going on for ever. */
+    private const val SMALLEST = 0.002f
+
     /**
      * [fft] is in the Visualizer format: real DC, real Nyquist, then real and imaginary byte pairs.
      * Bands narrower than one FFT bin read the nearest bin, so the lowest bands look coarse.
@@ -37,6 +40,6 @@ object Spectrum {
     /** Rises instantly and falls gradually, so the display reads smoothly. */
     fun smooth(previous: FloatArray, next: FloatArray, fall: Float = 0.82f): FloatArray {
         if (previous.size != next.size) return next
-        return FloatArray(next.size) { i -> max(next[i], previous[i] * fall) }
+        return FloatArray(next.size) { i -> max(next[i], previous[i] * fall).let { if (it < SMALLEST) 0f else it } }
     }
 }

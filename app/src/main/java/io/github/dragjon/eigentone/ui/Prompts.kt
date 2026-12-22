@@ -101,12 +101,21 @@ fun OutputPrompts(state: AppState) {
             Repo.dismissPrompt(targetPrompt(output.key))
         })
     }
+    // Here for the same reason: trying a correction from the list stopped the card being offered, which closed the list
+    // and its comparison of measurements with it.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    if (searching) {
+        AutoEqDialog(onDismiss = { searching = false }) {
+            searching = false
+            Repo.assignToOutput(output.key, Repo.state.value.current.id)
+        }
+    }
     if (!state.enabled || !Profiles.supportsModes(output.key)) return
     val needsCorrection = correctionPrompt(output.key) !in state.dismissedPrompts &&
         Profiles.presetIdFor(state, output.key) == null &&
         !state.current.filters.any { it.gainDb != 0.0 } && state.current.tone.importedCurve.isEmpty()
     when {
-        needsCorrection -> CorrectionPrompt(output)
+        needsCorrection -> CorrectionPrompt(output) { searching = true }
         targetPrompt(output.key) !in state.dismissedPrompts &&
             HeadphoneTargets.worthSuggesting(state.current.tone, state.current.id) && !tuning -> TargetPrompt(output) { tuning = true }
         output.key.startsWith("Bluetooth") && EARBUD_EQ_PROMPT !in state.dismissedPrompts -> {
@@ -132,12 +141,11 @@ private fun TargetPrompt(output: OutputInfo, onTune: () -> Unit) {
 private fun targetPrompt(outputKey: String) = "target:$outputKey"
 
 @Composable
-private fun CorrectionPrompt(output: OutputInfo) {
+private fun CorrectionPrompt(output: OutputInfo, onSearch: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var searching by remember { mutableStateOf(false) }
 
     fun useCorrection() {
         busy = true
@@ -155,7 +163,7 @@ private fun CorrectionPrompt(output: OutputInfo) {
             found.fold(
                 onSuccess = { match ->
                     if (match == null) {
-                        searching = true
+                        onSearch()
                     } else {
                         Repo.importPreset(match.first.title, match.second, match.third)
                         Repo.assignToOutput(output.key, Repo.state.value.current.id)
@@ -176,12 +184,6 @@ private fun CorrectionPrompt(output: OutputInfo) {
             onClick = ::useCorrection,
         ) { Text(if (busy) stringResource(R.string.ui_looking) else stringResource(R.string.ui_find_a_correction)) }
         TextButton(enabled = !busy, onClick = { Repo.dismissPrompt(correctionPrompt(output.key)) }) { Text(stringResource(R.string.ui_not_now)) }
-    }
-    if (searching) {
-        AutoEqDialog(onDismiss = { searching = false }) {
-            searching = false
-            Repo.assignToOutput(output.key, Repo.state.value.current.id)
-        }
     }
 }
 
@@ -338,19 +340,44 @@ fun PerAppSection(state: AppState) {
             ) { context.startActivity(MediaWatcher.accessIntent()) }
             return@SettingsSection
         }
-        val app = playing
-        val canAssign = Repo.findPreset(state.current.id) != null
-        SettingBlock(spacing = 8.dp) {
-            Text(
-                if (app == null) stringResource(R.string.ui_play_something_to_set_up_its) else stringResource(R.string.ui_last_playing, appLabel(context, app)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Palette.Text,
-            )
-            if (app != null) {
-                FilledTonalButton(
-                    enabled = canAssign && state.appProfiles[app] != state.current.id,
-                    onClick = { Repo.assignToApp(app, state.current.id) },
-                ) { Text(stringResource(R.string.ui_use_for_this_app, state.current.name), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        // Each app's preset is chosen from the list, as a device's is, without changing the sound in use. Making the
+        // wanted preset the one in use first, then assigning it, was hard to follow, and with a device's preset it
+        // replaced or doubled the device's own (user report).
+        var adding by remember { mutableStateOf(false) }
+        var choosingFor by remember { mutableStateOf<String?>(null) }
+        ActionRow(
+            stringResource(R.string.ui_app_preset_add),
+            Help.perApp,
+            detail = stringResource(R.string.ui_app_preset_add_detail),
+        ) { adding = true }
+        if (state.appProfiles.isNotEmpty()) RowGroup {
+            state.appProfiles.entries.forEachIndexed { index, (packageName, presetId) ->
+                if (index > 0) RowDivider()
+                val name = Repo.findPreset(presetId)?.name
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(interactionSource = press, indication = null, role = androidx.compose.ui.semantics.Role.Button) { choosingFor = packageName }
+                        .insetPress(press)
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Text(appLabel(context, packageName), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
+                        Text(
+                            when {
+                                name == null -> stringResource(R.string.ui_preset_was_deleted)
+                                state.stackAppPresets -> stringResource(R.string.ui_app_preset_adds, name)
+                                else -> stringResource(R.string.ui_app_preset_replaces, name)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (packageName == playing) Palette.Lit else Palette.TextDim,
+                        )
+                    }
+                    TextButton(onClick = { Repo.assignToApp(packageName, null) }, danger = true) { Text(stringResource(R.string.ui_clear)) }
+                }
             }
         }
         // Layering keeps the device's preset and adds the app's over it, so an app can be tuned relative to everything
@@ -381,27 +408,97 @@ fun PerAppSection(state: AppState) {
             }
         }
         }
-        state.appProfiles.forEach { (packageName, presetId) ->
-            RowDivider()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(start = 16.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(appLabel(context, packageName), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
-                    Text(
-                        Repo.findPreset(presetId)?.name ?: stringResource(R.string.ui_preset_was_deleted),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.TextDim,
-                    )
-                }
-                TextButton(onClick = { Repo.assignToApp(packageName, null) }, danger = true) { Text(stringResource(R.string.ui_clear)) }
+        if (adding) {
+            ChooseAppDialog(
+                taken = state.appProfiles.keys,
+                onDismiss = { adding = false },
+            ) { packageName ->
+                adding = false
+                choosingFor = packageName
+            }
+        }
+        choosingFor?.let { packageName ->
+            AssignPresetDialog(
+                state,
+                appLabel(context, packageName),
+                assignedId = state.appProfiles[packageName],
+                onDismiss = { choosingFor = null },
+            ) { preset ->
+                choosingFor = null
+                Repo.assignToApp(packageName, preset.id)
             }
         }
     }
+}
+
+/**
+ * The apps to choose from when adding an app's preset: those heard playing lately first, then every app with a
+ * launcher icon, so one can be set up without playing it first. Apps that already have a preset aren't offered.
+ */
+@Composable
+private fun ChooseAppDialog(taken: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val context = LocalContext.current
+    val recent by Repo.recentApps.collectAsStateWithLifecycle()
+    var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val manager = context.packageManager
+            val launcher = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            manager.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.packageName }
+                .distinct()
+                .filter { it != context.packageName }
+                .map { it to appLabel(context, it) }
+                .sortedBy { it.second.lowercase() }
+        }
+    }
+    val lately = recent.filter { it !in taken && it != context.packageName }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ui_app_preset_choose_app)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                fun heading(text: Int) = item(key = "h$text") {
+                    Text(
+                        stringResource(text).uppercase(),
+                        style = PanelLegendSmall,
+                        color = Palette.TextDim,
+                        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                }
+                if (lately.isNotEmpty()) {
+                    heading(R.string.ui_app_preset_recent)
+                    items(lately.size, key = { "r" + lately[it] }) { i -> AppChoice(appLabel(context, lately[i])) { onPick(lately[i]) } }
+                }
+                val rest = all?.filter { it.first !in taken && it.first !in lately }
+                heading(R.string.ui_app_preset_all_apps)
+                if (rest == null) {
+                    item(key = "loading") {
+                        Text(
+                            stringResource(R.string.ui_app_preset_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.TextDim,
+                            modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
+                        )
+                    }
+                } else {
+                    items(rest.size, key = { "a" + rest[it].first }) { i -> AppChoice(rest[i].second) { onPick(rest[i].first) } }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) } },
+    )
+}
+
+@Composable
+private fun AppChoice(label: String, onClick: () -> Unit) {
+    androidx.compose.material3.DropdownMenuItem(
+        modifier = Modifier.fillMaxWidth().menuPress(),
+        contentPadding = MenuItemPadding,
+        text = { Text(label, style = MaterialTheme.typography.bodyLarge, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        onClick = onClick,
+    )
 }
 
 private fun stackMethodLabel(method: io.github.dragjon.eigentone.data.StackMethod): Int = when (method) {

@@ -1,0 +1,8 @@
+- No clicks or breakups when changing presets
+- Far less battery used by shell access with nothing playing
+- Bass plays where the curve puts it
+- Better, blind listening tests, and a fairer hearing check
+- Swipe between parametric filters
+- Set up an app's preset from a list of apps
+- One bad setting no longer loses your presets
+- Shell effects now add about 200 ms

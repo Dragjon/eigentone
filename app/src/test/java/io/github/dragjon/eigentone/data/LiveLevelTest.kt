@@ -111,4 +111,14 @@ class LiveLevelTest {
         assertEquals(-10f, smoothed.last(), 1e-4f)
         assertEquals(true, smoothed.zipWithNext().all { (a, b) -> b - a <= 8f + 1e-4f })
     }
+
+    /** Music always wavers a little round its line, so the ring only opens for real hits, without a jump at the edge. */
+    @org.junit.Test
+    fun theRingStaysStillForSmallRisesAndOpensSmoothlyForHits() {
+        for (small in listOf(-20.0, 0.0, 1.5, 3.0)) org.junit.Assert.assertEquals(0f, LiveLevel.ringShare(small), 0f)
+        org.junit.Assert.assertTrue(LiveLevel.ringShare(3.2) in 0.001f..0.05f)
+        org.junit.Assert.assertTrue(LiveLevel.ringShare(9.0) > LiveLevel.ringShare(6.0))
+        org.junit.Assert.assertEquals(1f, LiveLevel.ringShare(12.0), 0f)
+        org.junit.Assert.assertEquals(1f, LiveLevel.ringShare(40.0), 0f)
+    }
 }

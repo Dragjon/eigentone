@@ -66,14 +66,14 @@ Loads a preset when a chosen app starts playing, such as one sound for Spotify a
 ### Setting one up
 
 1. Tap **Allow per-app presets** if you haven't yet.
-2. Play something in the app. It appears as **Last playing**.
-3. Switch to the preset you want for it, then tap **Use (preset) for this app**.
+2. Tap **Add an app**. Apps played since Eigentone started come first, under **Played lately**, then every app on the phone. The app doesn't need to be playing.
+3. Choose the preset it plays with. The sound you're hearing now doesn't change, unless that app is the one playing.
 
-Each app you've set up is listed with its preset. **Clear** removes one. If its preset was deleted, it says so.
+Each app you've set up is listed with its preset, and whether it's added to your device's preset or used in place of it. The one playing now is lit. Tap an app to choose another preset. **Clear** removes one. If its preset was deleted, it says so.
 
 ### When presets meet
 
-If both a device's preset (from [automatic preset](05-device-tab.md#automatic-preset)) and an app's preset could apply, **the latest change wins**. A different app starting to play loads that app's preset, and connecting headphones loads the output's.
+With layering off, an app's preset replaces your device's while it plays. When an app without a preset of its own starts playing, your device's preset (from [automatic preset](05-device-tab.md#automatic-preset)) comes back, or the preset you had before if the device has none. If you've picked another preset meanwhile, that stays. Connecting headphones loads the output's preset.
 
 ### Layer over the device's preset
 

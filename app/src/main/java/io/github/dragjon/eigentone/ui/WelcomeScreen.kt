@@ -319,7 +319,7 @@ private const val ARROW_LIGHT_MS = 320
 private const val LINE_ARRIVED = 0.04f
 
 /** How far a swipe must go before the page turns on letting go, as a share of the width. */
-private const val SNAP_AT = 0.2f
+internal const val SNAP_AT = 0.2f
 
 /** How much later each strip starts than the one to its left, as a share of the sweep. */
 private const val STRIP_STAGGER = 0.06f

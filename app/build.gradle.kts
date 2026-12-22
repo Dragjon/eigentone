@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.dragjon.eigentone"
         minSdk = 30
         targetSdk = 36
-        versionCode = 74
-        versionName = "0.46.0"
+        versionCode = 75
+        versionName = "0.47.0"
     }
 
     signingConfigs {

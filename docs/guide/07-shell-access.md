@@ -21,7 +21,7 @@ It's optional. Everything else in Eigentone works without it.
 | **Bluetooth** | See the [codec](05-device-tab.md#codec) playing with LDAC's live bitrate, choose another, keep LDAC at its best, and a [warning](05-device-tab.md#breaking-up) when the connection breaks up |
 | **Handy** | Finer volume readings, and every permission Eigentone asks for, [allowed in one tap](#allow-everything-eigentone-uses) |
 
-The Sound effects reroute other apps' media through Eigentone before Android mixes it, which adds about 90 ms of delay to media. Music doesn't mind. For video and games, see [Keep video and games in sync](03-effects.md#keep-video-and-games-in-sync). Calls, alarms and notifications are never rerouted.
+The Sound effects reroute other apps' media through Eigentone before Android mixes it, which adds about 200 ms of delay to media. Music doesn't mind. For video and games, see [Keep video and games in sync](06-settings.md#video-and-games). Calls, alarms and notifications are never rerouted.
 
 ## Setting it up
 
@@ -75,10 +75,10 @@ The Shell access section in Settings shows the state.
 
 | Shown | Meaning |
 |---|---|
-| **Running. Everything keeps working if wireless debugging is turned off** | All set |
-| **Not running, and not needed** | The permissions are lent, so nothing needs the helper now |
-| **Paired, and stopped, as after a restart** | It'll start again when something needs it, or tap **Start shell access** |
-| **Paired, and stopped** with a reason | Such as wireless debugging turned off, which Android does when Wi-Fi drops or changes |
+| **Ready** | All set, and the usual state. Eigentone already holds the permissions, so everything works with wireless debugging off. The helper only runs for a moment after a restart or an update |
+| **Ready, and running** | All set, with the helper running right now |
+| **Set up, but not running yet, as after a restart** | It'll start again when something needs it, or tap **Start shell access** |
+| **Set up, but stopped** with a reason | Such as wireless debugging turned off, which Android does when Wi-Fi drops or changes |
 
 ### Allow everything Eigentone uses
 
@@ -121,7 +121,7 @@ Wireless debugging itself only accepts devices you've paired, on a Wi-Fi network
 | **Paired, but shell access didn't start** | Keep Wireless debugging on and tap **Start shell access** in Eigentone |
 | Wireless debugging turns itself off | Android does this when Wi-Fi drops or changes. Once paired, it doesn't matter, as it isn't needed |
 | An effect says **Waiting for shell access** | Tap **Start shell access**, on Wi-Fi |
-| Video or games sound late | Turn on [Keep video in sync and Keep games in sync](03-effects.md#keep-video-and-games-in-sync) |
+| Video or games sound late | Turn on [Keep video in sync and Keep games in sync](06-settings.md#video-and-games) |
 
 More in [Troubleshooting](08-troubleshooting.md).
 

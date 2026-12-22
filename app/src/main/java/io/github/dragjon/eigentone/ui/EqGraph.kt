@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,7 +91,8 @@ fun EqGraph(
 ) {
     val currentFilters by rememberUpdatedState(filters)
     val currentSelected by rememberUpdatedState(selectedId)
-    val measurer = rememberTextMeasurer()
+    // Room for every label, as the default of 8 laid each one out again on every draw.
+    val measurer = rememberTextMeasurer(cacheSize = 32)
     val labelStyle = ChartLabel.copy(color = Palette.TextDim)
     val accent = when {
         dimmed -> Palette.TextDim
@@ -133,7 +135,7 @@ fun EqGraph(
         }
     }
 
-    Canvas(
+    androidx.compose.foundation.layout.Box(
         modifier
             .fillMaxWidth()
             .then(if (height == null) Modifier.height(heightDp.dp) else Modifier.then(AnimatedHeight(height)))
@@ -166,14 +168,18 @@ fun EqGraph(
                     down.consume()
                     onSelect(hit.id)
                     var moved = false
+                    // Where on the point the finger landed, so it moves by as much as the finger does. Without this a
+                    // touch beside a point threw it to the finger, and a tap to choose one could change the sound.
+                    val offX = xOf(hit.freq, w) - down.position.x
+                    val offY = yOf(if (hit.type.hasGain) hit.gainDb else 0.0, h) - down.position.y
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         // Apply before checking for lift: on a slow frame the final move and the
                         // lift arrive together, and skipping it would lose the end of the drag.
-                        if (change.position != change.previousPosition) {
-                            moved = true
-                            onDrag(hit.id, freqAt(change.position.x, w), dbAt(change.position.y, h))
+                        if (!moved && (change.position - down.position).getDistance() >= viewConfiguration.touchSlop) moved = true
+                        if (moved && change.position != change.previousPosition) {
+                            onDrag(hit.id, freqAt(change.position.x + offX, w), dbAt(change.position.y + offY, h))
                         }
                         change.consume()
                         if (!change.pressed) break
@@ -182,10 +188,12 @@ fun EqGraph(
                 }
             },
     ) {
-        val w = size.width
-        val h = size.height
-
-        spectrum()?.let { bands ->
+        // On a layer of its own, so the spectrum moving doesn't redraw the grid, curves and labels over it, about 20
+        // times a second.
+        Canvas(Modifier.matchParentSize().graphicsLayer {}) {
+            val w = size.width
+            val h = size.height
+            val bands = spectrum() ?: return@Canvas
             val barWidth = w / bands.size
             // Quiet grey, so the spectrum reads as one moving shape behind the curve rather than competing with it.
             bands.forEachIndexed { i, level ->
@@ -199,6 +207,9 @@ fun EqGraph(
                 }
             }
         }
+        Canvas(Modifier.matchParentSize().graphicsLayer {}) {
+        val w = size.width
+        val h = size.height
 
         GRID_FREQS.forEach { freq ->
             val x = xOf(freq.toDouble(), w)
@@ -349,6 +360,7 @@ fun EqGraph(
                 )
                 drawText(side, topLeft = Offset(center.x + radius + 2.dp.toPx(), center.y - radius - side.size.height / 2))
             }
+        }
         }
     }
 }

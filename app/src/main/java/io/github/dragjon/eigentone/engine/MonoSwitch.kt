@@ -2,6 +2,7 @@ package io.github.dragjon.eigentone.engine
 
 import io.github.dragjon.eigentone.data.AppVolumes
 import io.github.dragjon.eigentone.data.BtCodec
+import io.github.dragjon.eigentone.data.AppState
 import io.github.dragjon.eigentone.data.Processing
 import io.github.dragjon.eigentone.data.ReverbRoom
 import io.github.dragjon.eigentone.data.Crossfeed
@@ -142,7 +143,9 @@ object MonoSwitch {
     /** How long after Wi-Fi connects shell access is started, so the network is settled for wireless debugging. */
     private const val WIFI_SETTLE_MS = 3_000L
     private const val BREAKUP_READ_MS = 10_000L
-    private const val BREAKUP_BACKGROUND_MS = 30_000L
+    private const val BREAKUP_BACKGROUND_MS = 45_000L
+    /** On screen, every this many reads is a full one, with the breakup count: every 30 seconds. */
+    private const val BREAKUP_FULL_EVERY = 3
     /** [codecError] when Android said yes but kept the codec it had. */
     const val CODEC_KEPT = "kept"
     private const val CODEC_SWITCH_MS = 2_000L
@@ -196,8 +199,9 @@ object MonoSwitch {
     suspend fun watchBreakups() {
         watchingOnScreen++
         try {
+            var reads = 0
             while (true) {
-                readBreakups()
+                readBreakups(full = reads++ % BREAKUP_FULL_EVERY == 0)
                 delay(BREAKUP_READ_MS)
             }
         } finally {
@@ -210,12 +214,24 @@ object MonoSwitch {
     /** Reads the codec and its breakup count, keeping the last minute of counts, and warns once if it should. */
     private val breakupLock = kotlinx.coroutines.sync.Mutex()
 
-    private suspend fun readBreakups() = breakupLock.withLock { readBreakupsNow() }
+    private suspend fun readBreakups(full: Boolean = true) = breakupLock.withLock { readBreakupsNow(full) }
 
-    private suspend fun readBreakupsNow() {
+    private suspend fun readBreakupsNow(full: Boolean) {
         if (!codecReady() || codecJob?.isActive == true) return
-        val status = readCodec() ?: return
+        val read = readCodec(full) ?: return
         if (codecJob?.isActive == true) return
+        if (!full) {
+            // Only the codec and what's on offer: LDAC's real mode and bitrate are kept from the last full read while
+            // the codec and its asked-for quality are the same, and the breakup count waits for the next.
+            val before = _codec.value
+            _codec.value = if (before != null && before.type == read.type && before.specific1 == read.specific1) {
+                read.copy(ldacMode = before.ldacMode, kbps = before.kbps)
+            } else {
+                read
+            }
+            return
+        }
+        val status = read
         _codec.value = status
         val key = Repo.output.value.key
         val of = Triple(key, status.type, status.ldacMode)
@@ -309,11 +325,11 @@ object MonoSwitch {
 
     private fun codecHere(): Boolean = _status.value.access != Access.READY && stageAt == StageAt.HERE && StageHost.heldBluetooth(app)
 
-    private suspend fun readCodec(): BtCodec.Status? {
+    private suspend fun readCodec(full: Boolean = true): BtCodec.Status? {
         val line = if (codecHere()) {
-            here { ShellEngine.codec() }
+            here { ShellEngine.codec(full) }
         } else if (ShellHelper.paired()) {
-            ShellHelper.send("codec")
+            ShellHelper.send(if (full) "codec" else "codec quick")
         } else {
             shizukuService()?.let { runCatching { it.codec() }.getOrNull() }
         }
@@ -369,12 +385,43 @@ object MonoSwitch {
 
     /** Studio's file and mix last confirmed, as "path|mix", or null when off. */
     private var appliedStudio: String? = null
+    /** Whether the stage is told to run, with nothing to do or not. */
+    private var appliedHold = false
+
+    /**
+     * Whether [state] has an effect for the stage, while it runs in Eigentone, so a change that starts it can wait
+     * for it to play before the EQ changes too.
+     */
+    /** Whether the current preset or any saved one, app presets among them, uses an effect of the stage's. */
+    private fun usesStage(state: AppState): Boolean = (listOf(state.current) + state.presets).any { preset ->
+        val on = state.copy(current = preset, bypass = false)
+        val mono = Mono.amount(on, false)
+        mono > 0.0 || RealWidth.amount(on, false, mono) > 0.0 || Crossfeed.amount(on, false, mono) > 0.0 ||
+            io.github.dragjon.eigentone.data.Studio.amount(on, false) > 0.0 || Processing.reverbFor(on, false) != ReverbRoom.OFF
+    }
+
+    fun stageWantedHere(state: AppState): Boolean {
+        if (stageAt != StageAt.HERE) return false
+        val checking = Repo.hearingCheckRunning.value
+        val mono = Mono.amount(state, checking)
+        return mono > 0.0 || RealWidth.amount(state, checking, mono) > 0.0 || Crossfeed.amount(state, checking, mono) > 0.0 ||
+            io.github.dragjon.eigentone.data.Studio.amount(state, checking) > 0.0 ||
+            Processing.reverbFor(state, checking) != ReverbRoom.OFF
+    }
 
     /** The apps last confirmed as skipping the stage, as comma-separated user ids, or null when unknown. */
     private var appliedSkip: String? = null
 
     /** The session the stage gave for reverb, or 0. */
     private var reverbSession = 0
+
+    /** Which helper was last spoken to, by its generation. */
+    private var stageHelper: Any? = null
+
+    /** Faults this far apart are counted afresh. */
+    private const val LOST_FORGET_MS = 60_000L
+    private const val LOST_WAIT_MS = 1_500L
+    private const val MAX_LOST = 3
 
     /** Whether starting the helper by itself was tried for what's wanted now, so a failure isn't retried in a loop. */
     private var startTried = false
@@ -431,7 +478,9 @@ object MonoSwitch {
                 val mono = Mono.amount(state, checking)
                 listOf(mono, TrueBalance.wanted(state, output.key, checking), AppVolumes.spec(state, evened), RealWidth.amount(state, checking, mono), Crossfeed.amount(state, checking, mono), Processing.reverbFor(state, checking),
                     // Which impulse response too, so picking another one is sent even at the same mix.
-                    io.github.dragjon.eigentone.data.Studio.amount(state, checking), state.current.tone.studio)
+                    io.github.dragjon.eigentone.data.Studio.amount(state, checking), state.current.tone.studio,
+                    // And what decides whether the stage is held running, and which apps skip it.
+                    state.enabled, state.videoInSync, state.gamesInSync, usesStage(state))
             }
                 .distinctUntilChanged()
                 // Dragging the slider changes this many times a second. Only the latest matters, so a slow answer
@@ -442,6 +491,7 @@ object MonoSwitch {
                     syncNow(changed = true)
                 }
         }
+        ShellEngine.onStageLost = { scope.launch { stageLost() } }
         watchBreakupsInBackground()
         LoudnessWatcher.start(
             app,
@@ -518,6 +568,37 @@ object MonoSwitch {
     @Volatile private var onWifi = true
 
 
+    /**
+     * The stage in Eigentone ended by itself, as when Android's audio server restarts. Started again after a moment, as
+     * it was otherwise still shown as running, with the EQ's own width left off for it. Not more than a few times
+     * close together, in case the phone keeps refusing it.
+     */
+    private suspend fun stageLost() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastLostAt > LOST_FORGET_MS) lostInARow = 0
+        lastLostAt = now
+        lostInARow++
+        mutex.withLock { if (stageAt == StageAt.HERE) forgetApplied() }
+        if (lostInARow > MAX_LOST) Log.w(TAG, "The stage keeps stopping, so it waits for the next change") else {
+            delay(LOST_WAIT_MS)
+            syncNow(changed = true)
+        }
+    }
+    private var lastLostAt = 0L
+    private var lostInARow = 0
+
+    /** Nothing is taken as sent, so everything the sound needs is sent again. */
+    private fun forgetApplied() {
+        appliedSkip = null
+        applied = 0.0
+        appliedWidth = 0.0
+        appliedCrossfeed = 0.0
+        appliedStudio = null
+        appliedHold = false
+        reverbSession = 0
+        volumesSent = null
+    }
+
     /** Checks again, such as on returning from Settings or the Shizuku app. */
     fun refresh() {
         if (!::app.isInitialized) return
@@ -548,7 +629,7 @@ object MonoSwitch {
      * picking a preset or shell access becoming usable, so Mono audio turned off in Android's settings isn't turned
      * back on.
      */
-    private suspend fun syncNow(changed: Boolean) = mutex.withLock {
+    private suspend fun syncNow(changed: Boolean): Unit = mutex.withLock {
         val amount = Mono.amount(Repo.state.value, Repo.hearingCheckRunning.value)
         val widthWant = RealWidth.amount(Repo.state.value, Repo.hearingCheckRunning.value, amount)
         val crossfeedWant = Crossfeed.amount(Repo.state.value, Repo.hearingCheckRunning.value, amount)
@@ -584,20 +665,24 @@ object MonoSwitch {
             access == Access.READY -> StageAt.HELPER
             else -> StageAt.NONE
         }
+        // A helper started again is a new process, which has been told nothing yet.
+        if (at == StageAt.HELPER && stageAt == at && stageHelper != ShellHelper.generation) forgetApplied()
+        stageHelper = ShellHelper.generation
         if (at != stageAt) {
             // Moving, so the old place lets go before the new one starts, and everything is sent again.
             Log.i(TAG, "Stage moves from $stageAt to $at")
-            stopStage(stageAt, access)
+            // A helper from before Eigentone last restarted may still run one, though this process never used it.
+            stopStage(if (stageAt == StageAt.NONE && at == StageAt.HERE) StageAt.HELPER else stageAt, access)
             stageAt = at
-            appliedSkip = null
-            applied = 0.0
-            appliedWidth = 0.0
-            appliedCrossfeed = 0.0
-            appliedStudio = null
-            reverbSession = 0
-            volumesSent = null
+            forgetApplied()
         }
         val stage = at != StageAt.NONE
+        // While the current preset or any saved one uses an effect of the stage's, it runs all the time Eigentone is
+        // on, playing the plain sound when the one in use doesn't need it. Started and stopped as effects came and
+        // went, each start made Android restart the playing app's sound to send it to the stage, and switching to a
+        // preset with Studio broke up (user report). Without any such preset it isn't run, as it delays media.
+        val holdWant = stage && Repo.state.value.enabled && usesStage(Repo.state.value)
+        if (holdWant && !appliedHold) appliedHold = writeHold(true) == null
         // The first time shell access works, it grants what Eigentone otherwise asks for screen by screen. Only once,
         // so turning one off afterwards stays the user's choice.
         if (access == Access.READY && !prefs().getBoolean(KEY_SET_UP, false)) {
@@ -678,6 +763,10 @@ object MonoSwitch {
             if (reverbWant && reverbSession == 0) reverbError = answer.removePrefix("error ").removePrefix("ok ").trim()
         } else if (!stage) {
             reverbSession = 0
+        }
+        if (!holdWant && appliedHold) {
+            if (stage) writeHold(false)
+            appliedHold = false
         }
         syncAppVolumes(access)
         var balanceOwned = prefs().getBoolean(KEY_BALANCE_OWNED, false)
@@ -897,6 +986,18 @@ object MonoSwitch {
     }
 
     /** Sends [command] with [amount] to the helper, or calls Shizuku's side. Returns null when it worked. */
+    /** Keeps the stage running through Bypass, or lets it go. Null when it worked. */
+    private suspend fun writeHold(on: Boolean): String? {
+        if (stageAt == StageAt.HERE) return here { ShellEngine.setHold(on) }
+        if (ShellHelper.paired()) {
+            val answer = ShellHelper.send("hold ${if (on) 1 else 0}") ?: return "shell access stopped"
+            return if (answer == "ok") null else answer.removePrefix("error ").trim()
+        }
+        val service = shizukuService() ?: return "Shizuku isn't connected"
+        // A Shizuku side left from an older version doesn't know it, which only means the old behaviour.
+        return runCatching { service.setHold(on) }.getOrElse { it.message ?: it.javaClass.simpleName }
+    }
+
     private suspend fun writeAmount(command: String, amount: Double, shizuku: (IMonoService) -> String?): String? {
         if (stageAt == StageAt.HERE && command == "crossfeed") return here { ShellEngine.setCrossfeed(amount.toFloat()) }
         if (ShellHelper.paired()) {
@@ -982,24 +1083,24 @@ object MonoSwitch {
 
     /** Stops the stage where it ran, [from], so it never runs in two places at once. */
     private suspend fun stopStage(from: StageAt, access: Access) {
+        // The hold goes first, wherever it was: left on, the old stage ran on beside the new one, each capturing the
+        // other's sound, and nothing reached the headphones (seen on a Galaxy A54 as the stage moved into the app).
         when (from) {
             StageAt.HERE -> here {
-                ShellEngine.setBlend(0f)
-                ShellEngine.setWidth(0f)
-                ShellEngine.setCrossfeed(0f)
-                ShellEngine.setStudio("", 0f)
-                ShellEngine.setReverb(false)
+                ShellEngine.stopNow()
                 ShellEngine.setAppVolumes("")
                 null
             }
             StageAt.HELPER -> if (access == Access.READY) {
-                writeBlend(0.0)
-                writeWidth(0.0)
-                writeAmount("crossfeed", 0.0) { it.setCrossfeed(0f) }
-                writeStudio("", 0.0)
                 if (ShellHelper.paired()) {
-                    ShellHelper.send("reverb 0")
                     ShellHelper.send("appvolume ")
+                    // One that can't stop its stage is ended, as two stages at once leave no sound at all.
+                    if (ShellHelper.send("stopstage") != "ok") {
+                        Log.w(TAG, "The helper didn't stop its stage, so it's ended")
+                        ShellHelper.send("quit")
+                    }
+                } else {
+                    shizukuService()?.let { s -> runCatching { s.stopStage() } }
                 }
             }
             StageAt.NONE -> Unit

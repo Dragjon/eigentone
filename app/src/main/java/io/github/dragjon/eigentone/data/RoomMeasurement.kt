@@ -182,15 +182,24 @@ object RoomMeasurement {
     /** One measurement: each frequency's level and the room's noise there, in dB. */
     data class Reading(val levels: List<Double>, val noise: List<Double>)
 
+    /**
+     * What the test signal itself reads in each band, against a steady tone of its level. A warble spends part of its
+     * time off the middle of the band, more so higher up, which read as up to 3 dB of missing treble.
+     */
+    private val ownLevels: List<Double> by lazy {
+        val signal = signal()
+        FREQS.mapIndexed { i, hz -> bandLevelDb(signal, toneStart(i) + msToFrames(READ_FROM_MS), msToFrames(READ_MS), hz) - TONE_DB }
+    }
+
     /** Reads every tone, allowing for the speaker's delay, and the room's noise at the same frequency. */
     fun read(recording: FloatArray, delay: Int): Reading {
         val read = msToFrames(READ_MS)
         val levels = FREQS.mapIndexed { i, hz ->
-            bandLevelDb(recording, toneStart(i) + delay + msToFrames(READ_FROM_MS), read, hz)
+            bandLevelDb(recording, toneStart(i) + delay + msToFrames(READ_FROM_MS), read, hz) - ownLevels[i]
         }
         // Read over the same length as the tones, at a few places in the quiet, keeping the loudest.
         val quietStarts = (msToFrames(SETTLE_MS)..(msToFrames(QUIET_MS - 100) - read) step (read / 2)).toList()
-        val noise = FREQS.map { hz -> quietStarts.maxOf { bandLevelDb(recording, it, read, hz) } }
+        val noise = FREQS.mapIndexed { i, hz -> quietStarts.maxOf { bandLevelDb(recording, it, read, hz) } - ownLevels[i] }
         return Reading(levels, noise)
     }
 

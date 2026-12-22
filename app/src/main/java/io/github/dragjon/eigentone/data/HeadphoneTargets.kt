@@ -12,7 +12,7 @@ enum class HeadphoneForm { IN_EAR, OVER_EAR }
  * aim at the same bass: among in-ear results, some carry the Harman lift and some have none.
  */
 @Serializable
-data class CorrectionInfo(val form: HeadphoneForm, val aim: List<ShapePoint>)
+data class CorrectionInfo(val form: HeadphoneForm = HeadphoneForm.OVER_EAR, val aim: List<ShapePoint> = emptyList())
 
 /** Sound signatures a measured correction can aim for instead of the one it was published with. */
 enum class HeadphoneTarget(val id: String) {

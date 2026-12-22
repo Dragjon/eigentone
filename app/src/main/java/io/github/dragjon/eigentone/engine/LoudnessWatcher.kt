@@ -72,6 +72,7 @@ object LoudnessWatcher {
                 val own = context.packageName
                 // Apps set by hand keep their setting, and apps left out play as they are.
                 val byHand = state.appVolumes.keys + state.evenOutLeftOut
+                synchronized(this@LoudnessWatcher) {
                 for (pair in line.split(',')) {
                     val pkg = pair.substringBefore('=', "").trim()
                     val db = pair.substringAfter('=', "").toDoubleOrNull() ?: continue
@@ -89,6 +90,7 @@ object LoudnessWatcher {
                     val texts = learned.mapValues { it.value.text() }
                     Repo.update { it.copy(appLoudness = texts) }
                 }
+                }
             }
         }
     }
@@ -97,6 +99,7 @@ object LoudnessWatcher {
      * Forgets what's been learned of [pkg], so it's learned afresh, or, with [leaveOut], also leaves it out of evening
      * out. Returns what was known, for Undo.
      */
+    @Synchronized
     fun forget(pkg: String, leaveOut: Boolean): LoudnessMatch.Learned? {
         val before = learned.remove(pkg)
         shown()
@@ -107,6 +110,7 @@ object LoudnessWatcher {
     }
 
     /** Puts back what [forget] cleared for [pkg], and brings it back into evening out. */
+    @Synchronized
     fun restore(pkg: String, known: LoudnessMatch.Learned?) {
         if (known != null) learned[pkg] = known
         shown()

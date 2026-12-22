@@ -25,7 +25,7 @@ class StudioLevelTest {
         val frames = 48000 * 10
         val l = pink(frames, 1); val r = if (wide) pink(frames, 2) else l
         val buf = FloatArray(frames * 2) { if (it % 2 == 0) l[it / 2] else r[it / 2] }
-        val s = StudioStream(paths, threaded = false).apply { this.mix = mix }
+        val s = StudioStream(paths, threaded = false, fadeIn = false).apply { this.mix = mix }
         var i = 0
         while (i < buf.size) { val n = minOf(960, buf.size - i); val c = buf.copyOfRange(i, i + n); s.process(c, n); c.copyInto(buf, i); i += n }
         s.close()
@@ -73,6 +73,33 @@ class StudioLevelTest {
             assertTrue("$key at $mix: centre $centre dB", kotlin.math.abs(centre) < 1.0)
             assertTrue("$key at $mix: wide $wide dB", kotlin.math.abs(wide) < 1.0)
             assertTrue("$key at $mix: average", kotlin.math.abs((centre + wide) / 2) < 0.5)
+        }
+    }
+
+    /**
+     * Studio coming on mid-song. Fed at full from its first sample, the room answered the sudden start with a click
+     * about 20 dB over anything two low tones should leave up there (user report).
+     */
+    @Test
+    fun studioComesOnWithoutAClick() {
+        val n = 48000
+        val x = FloatArray(n + 64) { (0.35 * kotlin.math.cos(2 * Math.PI * 60 * it / 48000) + 0.2 * kotlin.math.cos(2 * Math.PI * 230 * it / 48000)).toFloat() }
+        for (room in listOf("real_atrium", "real_basement", "real_big_living_room", "real_swimming_pool", "speakers_near")) {
+            val s = StudioStream(ImpulseResponse.prepare(java.io.File("src/main/assets/studio/$room.wav").readBytes()).paths, threaded = false)
+            s.mix = 1f
+            s.prime(x.copyOfRange(0, 64), x.copyOfRange(0, 64))
+            val buf = FloatArray(n * 2) { x[64 + it / 2] }
+            s.process(buf, buf.size)
+            s.close()
+            // Three high-passes at about 2 kHz leave only a click of two low tones.
+            var y = DoubleArray(n) { buf[it * 2].toDouble() }
+            repeat(3) {
+                val o = DoubleArray(n)
+                for (j in 1 until n) o[j] = 0.79 * (o[j - 1] + y[j] - y[j - 1])
+                y = o
+            }
+            val loudest = 20 * log10((200 until n).maxOf { kotlin.math.abs(y[it]) })
+            assertTrue("$room: $loudest dBFS", loudest < -62)
         }
     }
 }

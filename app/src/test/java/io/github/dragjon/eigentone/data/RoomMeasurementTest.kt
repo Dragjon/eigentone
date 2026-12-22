@@ -36,8 +36,12 @@ class RoomMeasurementTest {
                 if (at < out.size) out[at] += (amplitude * sin(2 * PI * hz * i / RoomMeasurement.SAMPLE_RATE)).toFloat()
             }
         }
+        // The marker is steady and the tones warble, as they're played.
         put(marker, RoomMeasurement.msToFrames(RoomMeasurement.MARKER_MS), RoomMeasurement.MARKER_HZ, 0.0)
-        freqs.forEachIndexed { i, hz -> put(RoomMeasurement.toneStart(i), RoomMeasurement.msToFrames(RoomMeasurement.TONE_MS), hz, speaker(hz)) }
+        freqs.forEachIndexed { i, hz -> 
+            val amplitude = 10.0.pow((RoomMeasurement.TONE_DB + gainDb + speaker(hz)) / 20)
+            RoomMeasurement.writeTone(out, RoomMeasurement.toneStart(i) + delay, RoomMeasurement.msToFrames(RoomMeasurement.TONE_MS), hz, amplitude, warble = true)
+        }
         for (i in out.indices) out[i] += (random.nextGaussian() * noise).toFloat()
         return out
     }

@@ -95,11 +95,14 @@ object HeadphoneLevels {
         val words = words(name).toSet()
         if (words.isEmpty()) return null
         val joined = words(name).joinToString("")
+        // Every run of whole words, joined up, so "HD650" and "HD 650" match but "HD 6" isn't found inside "HD 650".
+        val list = words(name)
+        val runs = list.indices.flatMap { from -> (from + 1..list.size).map { list.subList(from, it).joinToString("") } }.toSet()
         return models
             .filter { m ->
                 val modelWords = words(m.model)
                 modelWords.isNotEmpty() &&
-                    (words.containsAll(modelWords) || joined.contains(modelWords.joinToString(""))) &&
+                    (words.containsAll(modelWords) || modelWords.joinToString("") in runs || words(m.name).joinToString("") in runs) &&
                     // A bare number or letter is too common to match on alone.
                     (modelWords.joinToString("").length >= 3) &&
                     (words(m.brand).all { it in words } || words(m.brand).joinToString("") in joined)

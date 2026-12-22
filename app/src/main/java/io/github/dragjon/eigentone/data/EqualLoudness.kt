@@ -55,6 +55,18 @@ object EqualLoudness {
         return points.takeIf { list -> list.any { kotlin.math.abs(it.db) >= SMALLEST_DB } } ?: emptyList()
     }
 
+    /**
+     * The quietest a young, healthy ear hears at [hz], in dB SPL (ISO 226:2003, as ISO 389-7). For headphones too, as
+     * they're tuned to sound like speakers in a room, so a flat recording reaches the ear much as it would from one.
+     */
+    fun thresholdDb(hz: Double): Double {
+        if (hz <= FREQS.first()) return TF.first()
+        if (hz >= FREQS.last()) return TF.last()
+        val i = FREQS.indexOfFirst { it >= hz }.coerceAtLeast(1)
+        val t = log10(hz / FREQS[i - 1]) / log10(FREQS[i] / FREQS[i - 1])
+        return TF[i - 1] + (TF[i] - TF[i - 1]) * t
+    }
+
     /** How far below your usual volume the phone is now, never negative. */
     fun quieter(attenuationDb: Double, usualDb: Double): Double = (attenuationDb - usualDb).coerceAtLeast(0.0)
 }

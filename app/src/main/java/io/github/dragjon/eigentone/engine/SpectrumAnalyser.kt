@@ -23,6 +23,7 @@ class SpectrumAnalyser(
     fun start(): Boolean {
         // A second start, or one that fails partway, must not leave a Visualizer that nothing can release.
         stop()
+        published = false
         var created: Visualizer? = null
         return try {
         val v = Visualizer(0).also { created = it }
@@ -36,14 +37,24 @@ class SpectrumAnalyser(
                 override fun onWaveFormDataCapture(vis: Visualizer, data: ByteArray, rate: Int) = Unit
 
                 override fun onFftDataCapture(vis: Visualizer, fft: ByteArray, rateMilliHz: Int) {
-                    last = Spectrum.smooth(last, Spectrum.bands(fft, rateMilliHz / 1000.0, BAND_COUNT))
-                    onBands(last)
+                    val next = Spectrum.smooth(last, Spectrum.bands(fft, rateMilliHz / 1000.0, BAND_COUNT))
+                    // The same bars again, as in silence, would only draw the screen again.
+                    val changed = !published || !next.contentEquals(last)
+                    last = next
                     // A frame can still arrive while the analyser is shutting down, when Android refuses the
                     // reading with an exception, so a refused reading is skipped rather than allowed to crash.
-                    if (measuring && visualizer === vis) {
-                        val read = runCatching { vis.getMeasurementPeakRms(measured) }.getOrDefault(Visualizer.ERROR)
-                        if (read == Visualizer.SUCCESS) onLevel(measured.mPeak / 100f, measured.mRms / 100f)
+                    val read = if (measuring && visualizer === vis) {
+                        runCatching { vis.getMeasurementPeakRms(measured) }.getOrDefault(Visualizer.ERROR)
+                    } else {
+                        Visualizer.ERROR
                     }
+                    // Both together, once the level is in. Reading it takes a call into the audio system, and with the
+                    // bands handed over before that, every reading drew the whole screen twice (measured on a phone).
+                    if (changed) {
+                        published = true
+                        onBands(next)
+                    }
+                    if (read == Visualizer.SUCCESS) onLevel(measured.mPeak / 100f, measured.mRms / 100f)
                 }
             },
             Visualizer.getMaxCaptureRate().coerceAtMost(MAX_RATE_MILLIHZ),
@@ -60,6 +71,9 @@ class SpectrumAnalyser(
         false
     }
     }
+
+    /** Something has been handed over since it started. */
+    @Volatile private var published = false
 
     fun stop() {
         visualizer?.let { v ->

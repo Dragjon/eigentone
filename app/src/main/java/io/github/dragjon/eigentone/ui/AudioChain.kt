@@ -337,7 +337,9 @@ private fun AudioChain(state: AppState) {
     // lamps rather than over them. One pace, so it says "flowing", not how loud (the True Reading Rule), and only
     // while something plays through a working Eigentone. Long glowing streaks over everything looked like a loading
     // bar (user feedback).
-    val flowing = live && rememberMusicActive()
+    // Not behind another tab, where the page is kept ready but the beads would keep the screen drawing.
+    val shown = LocalPageShown.current
+    val flowing = live && rememberMusicActive() && shown()
     val flow = if (flowing) {
         androidx.compose.animation.core.rememberInfiniteTransition(label = "flow").animateFloat(
             0f, 1f,

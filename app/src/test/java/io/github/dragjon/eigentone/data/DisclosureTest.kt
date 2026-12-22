@@ -38,7 +38,6 @@ class DisclosureTest {
         assertTrue(Disclosure.limiterDetail(simple.copy(limiterReleaseMs = 200.0)))
         assertTrue(Disclosure.matchBypass(simple.copy(matchBypass = false)))
         assertTrue(Disclosure.engine(simple.copy(engineMode = EngineMode.SESSIONS)))
-        assertTrue(Disclosure.engine(simple.copy(lowLatency = true)))
         assertTrue(Disclosure.perApp(simple.copy(appProfiles = mapOf("com.spotify.music" to "builtin:flat"))))
     }
 

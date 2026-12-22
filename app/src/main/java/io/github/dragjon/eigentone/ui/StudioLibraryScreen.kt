@@ -92,6 +92,16 @@ fun StudioLibraryScreen(onClose: () -> Unit) {
     val state by Repo.state.collectAsStateWithLifecycle()
     val shell by MonoSwitch.status.collectAsStateWithLifecycle()
     val before by rememberSaveable(stateSaver = PresetSaver) { mutableStateOf(Repo.state.value.current) }
+    // Everything here is a preview until Use, so it isn't an undo step or kept if Android closes the app.
+    var used by remember { mutableStateOf(false) }
+    KeepSavedSound(remember { Repo.state.value })
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        Repo.comparing.value = true
+        onDispose {
+            Repo.comparing.value = false
+            if (!used) Repo.edit { before }
+        }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
     var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -329,6 +339,7 @@ fun StudioLibraryScreen(onClose: () -> Unit) {
                             val id = design?.id() ?: picked
                             Repo.edit { before.copy(tone = before.tone.copy(studio = id, studioMix = Repo.state.value.current.tone.studioMix)) }
                             Repo.commit()
+                            used = true
                             onClose()
                         },
                         modifier = Modifier.weight(1f),

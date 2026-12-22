@@ -14,7 +14,7 @@ object ShareCode {
     private const val MAX_CODE_CHARS = 64 * 1024
     private const val MAX_JSON_BYTES = 256 * 1024
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     fun encode(preset: Preset): String {
         val text = json.encodeToString(Preset.serializer(), preset.copy(tone = preset.tone.copy(trimDb = 0.0)))

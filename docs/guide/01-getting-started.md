@@ -27,7 +27,7 @@ If you'd rather install from a computer, see [Installing and updating](../INSTAL
 
 ## The welcome
 
-The welcome takes about a minute. Every step can be skipped, and you can run it again from **Settings → Help and reset → Show the welcome again** without losing anything you've set. Swipe or tap **Continue** to move between steps.
+The welcome takes about a minute. Every step can be skipped, and you can run it again from **Settings → Help and reset → Show the welcome again** without losing anything you've set. Swipe or tap **Next** to move between steps. **Skip** ends the welcome.
 
 ### 1. Welcome to Eigentone
 
@@ -77,7 +77,7 @@ You can change this any time under **Settings → Controls**.
 
 Optional, and only for people who want the extras. Android keeps a few things for itself and its developer tools, such as mixing left and right. Pairing Eigentone once through wireless debugging lets it do them too, without root. [Shell access](07-shell-access.md) has the full story. You can set it up later from **Settings → Shell access**.
 
-After the welcome, a short **tour** offers to show you around the main screen. It takes about 30 seconds and changes nothing.
+After the welcome, a short **tour** of the main screen starts by itself, and you can close it at any time. It takes about 30 seconds and changes nothing.
 
 ## Permissions
 

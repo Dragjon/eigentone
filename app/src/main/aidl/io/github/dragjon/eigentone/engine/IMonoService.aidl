@@ -41,4 +41,10 @@ interface IMonoService {
     /** Convolves media with the impulse response saved at [path], [mix] from 0 to 1. Null when it runs, or the problem. */
     String setStudio(String path, float mix) = 15;
     String setSkipped(String uids, boolean games) = 16;
+
+    /** Keeps a running stage going with nothing to do, through Bypass. Null when it worked, or the problem. */
+    String setHold(boolean on) = 17;
+
+    /** Stops the stage at once, with all it was doing, as it moves into Eigentone. */
+    void stopStage() = 18;
 }

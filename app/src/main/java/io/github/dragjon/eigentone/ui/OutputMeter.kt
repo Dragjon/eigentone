@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.contentDescription
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dragjon.eigentone.R
 import io.github.dragjon.eigentone.data.Repo
+import kotlinx.coroutines.flow.conflate
 import java.util.Locale
 
 /**
@@ -26,19 +28,28 @@ import java.util.Locale
 @Composable
 fun OutputMeterBar(modifier: Modifier = Modifier) {
     val level = Repo.level.collectAsStateWithLifecycle()
-    // Out of view it isn't read, so a page kept ready off screen doesn't redraw with every reading.
+    // Out of view it isn't read, so a page kept ready off screen doesn't redraw with every reading. In view it's read
+    // while drawing, so a reading only redraws the meter.
     val shown = LocalPageShown.current
-    val now = if (shown()) level.value else null
+    // What a screen reader says, at most once a second, as each change is sent to every accessibility service.
+    val spoken by androidx.compose.runtime.produceState<io.github.dragjon.eigentone.data.OutputLevel?>(null, level, shown) {
+        androidx.compose.runtime.snapshotFlow { if (shown()) level.value else null }.conflate().collect {
+            value = it
+            kotlinx.coroutines.delay(SPOKEN_EVERY_MS)
+        }
+    }
     val track = Palette.Track2
     Canvas(
         modifier
             .width(METER_WIDTH_DP.dp)
             .fillMaxHeight()
+            // On a layer of its own, so a reading redraws the meter and not what's round it.
+            .graphicsLayer {}
             .semantics {
-                contentDescription = if (now == null) "" else appText(R.string.ui_output_meter_description, formatLevelDb(now.rmsDb), formatLevelDb(now.heldPeakDb))
+                contentDescription = spoken?.let { appText(R.string.ui_output_meter_description, formatLevelDb(it.rmsDb), formatLevelDb(it.heldPeakDb)) }.orEmpty()
             },
     ) {
-        if (now == null) return@Canvas
+        val now = (if (shown()) level.value else null) ?: return@Canvas
         val radius = CornerRadius(size.width / 2)
         fun yOf(db: Float) = (1f - ((db - MIN_DB) / -MIN_DB).coerceIn(0f, 1f)) * size.height
         val hot = now.heldPeakDb > CLIP_DB
@@ -61,5 +72,6 @@ private fun formatLevelDb(db: Float): String =
     if (db <= MIN_DB) "−∞ dB" else String.format(Locale.US, "%.1f dB", db).replace("-", "−")
 
 private const val MIN_DB = -60f
+private const val SPOKEN_EVERY_MS = 1000L
 private const val CLIP_DB = -0.5f
 const val METER_WIDTH_DP = 6

@@ -1,5 +1,6 @@
 package io.github.dragjon.eigentone.engine
 
+import io.github.dragjon.eigentone.data.anyPhoneSurround
 import io.github.dragjon.eigentone.data.withoutPhoneSurround
 import android.media.AudioFormat
 import android.media.audiofx.DynamicsProcessing
@@ -12,10 +13,10 @@ import io.github.dragjon.eigentone.data.Dynamics
 import io.github.dragjon.eigentone.data.EngineMode
 import io.github.dragjon.eigentone.data.EngineStatus
 import io.github.dragjon.eigentone.data.GainRamp
+import io.github.dragjon.eigentone.data.PlannedBand
 import io.github.dragjon.eigentone.data.Processing
 import io.github.dragjon.eigentone.data.ProcessingTarget
 import io.github.dragjon.eigentone.data.ReverbRoom
-import io.github.dragjon.eigentone.data.Tamers
 import io.github.dragjon.eigentone.dsp.CurveMapper
 import kotlin.math.abs
 
@@ -41,10 +42,14 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         val lastRightGains = FloatArray(bandCount) { Float.NaN }
         var lastInput = Float.NaN
         var lastBalance = Double.NaN
-        var lastDynamics: Compressor? = null
-        var lastTamers: Tamers? = null
+        /** The compressor's bands as last sent, with the tamers and dynamic filters among them. */
+        var lastPlan: List<PlannedBand>? = null
         var lastOff: Boolean? = null
         var moving = false
+        var movingTo: FloatArray? = null
+        var movingToRight: FloatArray? = null
+        var movingToInput = Float.NaN
+        var moveStepDb = GainRamp.MAX_STEP_DB
         var movingSince = 0L
         var lastLimiter: Boolean? = null
 
@@ -55,6 +60,9 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         var verifiedSeparately = false
         /** Why the last update failed. Cleared by the next one that works, so a recovery isn't still shown as a problem. */
         var failure: String? = null
+
+        /** Parts this phone wouldn't take, with what it said. */
+        val refused = LinkedHashMap<String, String>()
     }
 
     private val chains = LinkedHashMap<Int, Chain>()
@@ -235,8 +243,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             chain.lastRightGains.fill(Float.NaN)
             chain.lastInput = Float.NaN
             chain.lastBalance = Double.NaN
-            chain.lastDynamics = null
-            chain.lastTamers = null
+            chain.lastPlan = null
             chain.moving = false
             chain.lastLimiter = null
             chain.lastMbcOn = null
@@ -257,8 +264,15 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         val broken = chains.values.any { chain ->
             runCatching { chain.dp.getPreEqBandByChannelIndex(0, 0) }.isFailure
         }
-        val shouldBeAttached = activeMode != EngineMode.SESSIONS && chains.isEmpty()
+        // Auto went over to per-app mode though every app at once has worked here before, as when Android's audio server
+        // was still starting. It's tried again, further apart each time, or the EQ stayed off for most apps.
+        val fellBack = activeMode == EngineMode.SESSIONS && state.engineMode == EngineMode.AUTO && globalWorked
+        val shouldBeAttached = (activeMode != EngineMode.SESSIONS && chains.isEmpty()) || (fellBack && ++fallbackChecks >= fallbackWait)
         if (broken || shouldBeAttached) {
+            if (fellBack) {
+                fallbackChecks = 0
+                fallbackWait = (fallbackWait * 2).coerceAtMost(MAX_FALLBACK_WAIT)
+            }
             Log.w(TAG, "Watchdog rebuilding effect: broken=$broken unattached=$shouldBeAttached")
             rebuilds++
             builtMode = null
@@ -278,6 +292,12 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
     }
 
     private var driftResends = 0
+
+    /** Every app at once has worked since the app started. */
+    private var globalWorked = false
+    private var fallbackChecks = 0
+    /** How many watchdog checks to wait before trying every app at once again. */
+    private var fallbackWait = 1
 
     /**
      * Whether the phone has lost what was sent, read back from a sample of the settings: the level, a spread of EQ
@@ -346,6 +366,8 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         if (state.engineMode != EngineMode.SESSIONS) {
             if (attach(GLOBAL_SESSION, "All apps")) {
                 activeMode = EngineMode.GLOBAL
+                globalWorked = true
+                fallbackWait = 1
                 return
             }
             if (state.engineMode == EngineMode.GLOBAL) return
@@ -355,8 +377,26 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         pendingSessions.forEach { (session, name) -> attach(session, name) }
     }
 
+    /**
+     * The phone's surround, made but switched off, while any preset uses it. Added only once a preset turned it on, it
+     * came with Eigentone's own effect being made again to go in front of it, mid-song, and Bypass or a preset without
+     * it took it away again: two clicks about a quarter of a second apart each time (user report). Switched on and off
+     * in place, it fades by itself. Off, it isn't run, so it costs nothing.
+     */
+    private fun readySurround(session: Int): Virtualizer? {
+        if (systemSurroundRefused || latest?.anyPhoneSurround != true) return null
+        return try {
+            Virtualizer(Int.MAX_VALUE, session)
+        } catch (e: Exception) {
+            Log.w(TAG, "Surround couldn't be made ready", e)
+            null
+        }
+    }
+
     /** Tries the finest band count first, because support varies between devices. */
-    private fun attach(session: Int, label: String): Boolean {
+    private fun attach(session: Int, label: String, surround: Virtualizer? = null): Boolean {
+        // Before Eigentone's effect, which Android then puts in front of it, where it has to be.
+        val ahead = surround ?: readySurround(session)
         val lowLatency = builtLowLatency == true
         val counts = mapper?.let { listOf(it.bandCount) } ?: if (builtFineEq == true) FINE_BAND_COUNTS else BAND_COUNTS
         // Fewer compressor bands costs the tamers, which is far better than losing the whole EQ.
@@ -376,9 +416,9 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
                     .build()
                 val dp = DynamicsProcessing(Int.MAX_VALUE, session, config)
                 dp.setControlStatusListener { _, _ -> refreshRequested?.invoke() }
-                if (mapper?.bandCount != count) mapper = CurveMapper(count)
+                if (mapper?.bandCount != count) mapper = CurveMapper(count, lowLatency)
                 mbcBands = mbc
-                chains[session] = Chain(dp, session, label, count)
+                chains[session] = Chain(dp, session, label, count).also { it.virtualizer = ahead }
                 Log.i(TAG, "Attached to session $session with $count bands and $mbc compressor bands")
                 return true
             } catch (e: Exception) {
@@ -386,6 +426,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
                 failure = e
             }
         }
+        if (surround == null) runCatching { ahead?.release() }
         error = "Could not attach to $label: ${failure?.message ?: "unknown error"}"
         return false
     }
@@ -412,18 +453,29 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         try {
             val gains = map.gains(target.filters)
             val rightGains = if (target.rightFilters === target.filters) gains else map.gains(target.rightFilters)
-            // Comparing with Bypass needs a clean switch, and the hearing check needs the EQ gone at once.
+            // The hearing check needs the EQ gone at once, and a comparison a clean switch. Bypass glides like any
+            // other change: switched at once, it was a jump in the sound (user request).
             val off = suspended || state.bypass
-            val instant = suspended || comparing || chain.lastOff != off
+            val instant = suspended || comparing
             // Android's stock virtualizer turns everything down a fixed amount once it's on, whatever its strength,
             // so Surround sounded softer (user report). That much is given back while it's on, ahead of it.
             val makeup = if (target.surround > 0.0 && !off && stockVirtualizer) STOCK_SURROUND_MAKEUP_DB else 0.0
+            val wantedInput = (target.inputDb + makeup).toFloat()
+            // A new target starts a new move, with its own step, kept until it's there.
+            if (!gains.contentEquals(chain.movingTo) || !rightGains.contentEquals(chain.movingToRight) || wantedInput != chain.movingToInput) {
+                chain.movingTo = gains
+                chain.movingToRight = rightGains
+                chain.movingToInput = wantedInput
+                chain.moveStepDb = GainRamp.stepFor(chain.lastGains, chain.lastRightGains, chain.lastInput, gains, rightGains, wantedInput)
+            }
             val step = GainRamp.next(
                 chain.lastGains, chain.lastRightGains, chain.lastInput,
-                gains, rightGains, (target.inputDb + makeup).toFloat(),
+                gains, rightGains, wantedInput,
                 instant = instant,
+                stepDb = chain.moveStepDb,
             )
-            val dynamicsStep = Dynamics.next(chain.lastDynamics, target.dynamics, instant)
+            val plan = Dynamics.plan(target.dynamics, target.tamers, mbcBands ?: Dynamics.FULL_BANDS)
+            val dynamicsStep = Dynamics.next(chain.lastPlan, plan, instant)
             chain.lastOff = off
 
             // Each band is a separate call, so a boost could be heard before the level comes down for it.
@@ -451,32 +503,39 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
                 verifyBands(chain, map, gains, rightGains)
             }
 
-            if (target.limiter != chain.lastLimiter || target.limiterSettings != chain.lastLimiterSettings) {
+            // Turned off only once the sound is where it's going, as until then it still has the boosts the limiter was
+            // holding. Bypass otherwise left them loose for the length of the move.
+            if (!target.limiter && chain.lastLimiter == true && !step.done) Unit
+            else if (target.limiter != chain.lastLimiter || target.limiterSettings != chain.lastLimiterSettings) {
                 val limiter = target.limiterSettings
-                dp.setLimiterAllChannelsTo(
-                    DynamicsProcessing.Limiter(
-                        true, target.limiter, /* linkGroup = */ 0,
-                        limiter.attackMs.toFloat(), limiter.releaseMs.toFloat(), limiter.ratio.toFloat(),
-                        limiter.thresholdDb.toFloat(), limiter.postGainDb.toFloat(),
-                    ),
-                )
+                orWithout(chain, "limiter") {
+                    dp.setLimiterAllChannelsTo(
+                        DynamicsProcessing.Limiter(
+                            true, target.limiter, /* linkGroup = */ 0,
+                            limiter.attackMs.toFloat(), limiter.releaseMs.toFloat(), limiter.ratio.toFloat(),
+                            limiter.thresholdDb.toFloat(), limiter.postGainDb.toFloat(),
+                        ),
+                    )
+                }
                 chain.lastLimiter = target.limiter
                 chain.lastLimiterThreshold = target.limiterThresholdDb
                 chain.lastLimiterSettings = limiter
             }
 
-            if (dynamicsStep.compressor != chain.lastDynamics || target.tamers != chain.lastTamers) {
-                pushDynamics(chain, dynamicsStep.compressor, target.tamers, dynamicsStep.done)
-                chain.lastDynamics = dynamicsStep.compressor
-                chain.lastTamers = target.tamers
+            if (dynamicsStep.bands != chain.lastPlan) {
+                orWithout(chain, "compressor") { pushDynamics(chain, dynamicsStep.bands, dynamicsStep.done) }
+                chain.lastPlan = dynamicsStep.bands
             }
 
-            val wanted = target.effectEnabled
+            // Left on through Bypass, where it passes the sound on unchanged. Android switches it with no fade, and it
+            // holds sound back by about a block, so turning it off or on mid-song skipped that much, heard as a click
+            // (user report). Only the hearing check turns it off, once it has glided to nothing, as it needs it gone.
+            val wanted = target.effectEnabled || !suspended || !(step.done && dynamicsStep.done)
             if (chain.lastEnabled != wanted) {
                 dp.enabled = wanted
                 chain.lastEnabled = wanted
             }
-            chain.failure = null
+            chain.failure = chain.refused.entries.firstOrNull()?.let { (part, why) -> "This phone refused the $part, so the EQ plays without it: $why" }
         } catch (e: Exception) {
             Log.w(TAG, "Could not update ${chain.label}", e)
             chain.failure = "Lost connection to ${chain.label}: ${e.message}"
@@ -484,6 +543,21 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             chain.moving = false
         }
         pushSurround(chain, target)
+    }
+
+    /**
+     * Sends one part, going on without it if the phone won't have it. A Galaxy A56 on Android 17 refused one with "bad
+     * parameter value" (issue #6), and everything after it was skipped too, switching the EQ on included. Anything
+     * else that goes wrong is still a lost connection.
+     */
+    private inline fun orWithout(chain: Chain, part: String, send: () -> Unit) {
+        try {
+            send()
+            chain.refused.remove(part)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "${chain.label} refused the $part", e)
+            chain.refused[part] = e.message ?: e.javaClass.simpleName
+        }
     }
 
     private fun pushInput(chain: Chain, input: Float, balance: Double) {
@@ -525,12 +599,13 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         }.getOrDefault(false)
     }
 
-    /** Only exists while in use, so turning surround off fully removes it from the audio path. */
+    /** Switched on and off in place, never added or removed as presets change (see [readySurround]). */
     private fun pushSurround(chain: Chain, target: ProcessingTarget) {
         if (target.surround == chain.lastSurround) return
         chain.lastSurround = target.surround
         if (target.surround <= 0.0) {
-            releaseVirtualizer(chain)
+            // Kept once made, even for a sound that isn't saved, so switching back to it never adds it mid-song.
+            if (runCatching { chain.virtualizer?.enabled = false }.isFailure) releaseVirtualizer(chain)
             return
         }
         var added = false
@@ -541,12 +616,13 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
                 added = true
             }
             virtualizer.setStrength((target.surround * MAX_EFFECT_STRENGTH).toInt().toShort())
-            virtualizer.enabled = true
+            // Chosen before it's switched on, as changing it while it plays has no fade.
             // Automatic mode can leave it inactive on Bluetooth, so ask for headphone processing. Left to itself, a
             // Galaxy A54's chose mode 0, off, over Bluetooth.
             val stereo = AudioFormat.CHANNEL_OUT_STEREO
             val canBinaural = virtualizer.canVirtualize(stereo, Virtualizer.VIRTUALIZATION_MODE_BINAURAL)
             val forced = virtualizer.forceVirtualizationMode(Virtualizer.VIRTUALIZATION_MODE_BINAURAL)
+            virtualizer.enabled = true
             val mode = virtualizer.virtualizationMode
             Log.i(
                 TAG,
@@ -578,12 +654,11 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             old.dp.release()
         }
         chains.remove(old.session)
-        if (!attach(old.session, old.label)) {
+        if (!attach(old.session, old.label, surround)) {
             runCatching { surround.enabled = false; surround.release() }
             return
         }
         val chain = chains.getValue(old.session)
-        chain.virtualizer = surround
         chain.lastSurround = old.lastSurround
         push(chain, state)
         Log.i(TAG, "Eigentone's effect put in front of surround on ${chain.label}")
@@ -612,9 +687,8 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         if (rejected > 0) error = "${chain.label} did not accept $rejected of $total EQ bands"
     }
 
-    private fun pushDynamics(chain: Chain, dynamics: Compressor, tamers: Tamers, finished: Boolean) {
+    private fun pushDynamics(chain: Chain, plan: List<PlannedBand>, finished: Boolean) {
         val slots = mbcBands ?: return
-        val plan = Dynamics.plan(dynamics, tamers, slots)
         val on = plan.any { it.active }
         val mbc = DynamicsProcessing.Mbc(true, on, slots)
         plan.forEachIndexed { i, planned ->
@@ -673,6 +747,9 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
 
         /** How many EQ bands, spread across the range, are read back each check. */
         private const val DRIFT_SAMPLES = 8
+
+        /** About five minutes, at the watchdog's pace. */
+        private const val MAX_FALLBACK_WAIT = 32
 
         /** Resends in a row before readback differences are taken as the phone's rounding. */
         private const val MAX_DRIFT_RESENDS = 2

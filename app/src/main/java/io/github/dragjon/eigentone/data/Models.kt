@@ -625,6 +625,19 @@ enum class ListeningMode(val label: String) {
 }
 
 /** Output presets: a per-mode choice wins, then the output's general choice. */
+/** With preset [id] back where it was in [before], with what it was assigned to, leaving every other change since. */
+internal fun AppState.withPresetBack(id: String, before: AppState): AppState {
+    val at = before.presets.indexOfFirst { it.id == id }
+    if (at < 0 || presets.any { it.id == id }) return this
+    return copy(
+        presets = presets.toMutableList().apply { add(at.coerceAtMost(size), before.presets[at]) },
+        // An output or app given another preset since keeps that one.
+        outputProfiles = before.outputProfiles.filterValues { it == id } + outputProfiles,
+        appProfiles = before.appProfiles.filterValues { it == id } + appProfiles,
+        favorites = if (id in before.favorites) favorites + id else favorites,
+    )
+}
+
 object Profiles {
     private const val SPEAKER = "speaker"
 
@@ -646,7 +659,7 @@ object Profiles {
         val assigned = presetIdFor(state, newKey)?.let(find)
         if (assigned != null) return assigned.takeIf { state.current.id != it.id }
         val cameFromAssigned = previousKey != null && isAssigned(state, previousKey, state.current.id)
-        val isUnedited = find(state.current.id) == state.current
+        val isUnedited = PresetSame.same(find(state.current.id), state.current)
         return if (cameFromAssigned && isUnedited) BuiltIns.flat else null
     }
 

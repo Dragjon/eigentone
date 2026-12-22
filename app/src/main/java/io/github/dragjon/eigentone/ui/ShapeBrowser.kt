@@ -172,6 +172,7 @@ fun ShapeBrowser(onClose: () -> Unit) {
     var used by remember { mutableStateOf(false) }
     // A preview changes the live sound, so nothing automatic may switch preset meanwhile, and leaving
     // any way at all, other than Use, puts the sound back.
+    KeepSavedSound(remember { Repo.state.value })
     DisposableEffect(Unit) {
         Repo.comparing.value = true
         onDispose {

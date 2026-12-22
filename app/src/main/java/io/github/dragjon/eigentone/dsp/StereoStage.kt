@@ -27,7 +27,8 @@ class StereoStage(rate: Int) {
         val keep = 1f - blend
         val extra = (RealWidth.sideGain(widen.toDouble()) - 1.0).toFloat()
         val feed = Crossfeed.feed(cross.toDouble()).toFloat()
-        val widening = extra > 0f
+        // Crossfeed too: a hard-panned, clipped sound came out up to 2.3 dB past full scale (worked out).
+        val limit = (extra + feed) / RealWidth.LIMIT_FULL_AT
         var i = 0
         while (i + 1 < n) {
             val mid = (buffer[i] + buffer[i + 1]) * 0.5f
@@ -37,9 +38,9 @@ class StereoStage(rate: Int) {
             highPrev = high
             lowPrev += lowStep * (side - lowPrev)
             side += extra * high - feed * lowPrev
-            if (widening) {
-                buffer[i] = RealWidth.softLimit(mid + side)
-                buffer[i + 1] = RealWidth.softLimit(mid - side)
+            if (limit > 0f) {
+                buffer[i] = RealWidth.softLimit(mid + side, limit)
+                buffer[i + 1] = RealWidth.softLimit(mid - side, limit)
             } else {
                 buffer[i] = mid + side
                 buffer[i + 1] = mid - side

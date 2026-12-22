@@ -58,6 +58,9 @@ class RefinerBenchmarkTest {
             }
         }
         val variants = listOf(
+            // Before the shaped prior and guessing: each octave free to move. Better on these listeners, whose tastes
+            // are drawn octave by octave, worse on tastes shaped as people's are (RefinerShapeTest).
+            "Octaves free, no guessing" to Refiner.Options(shaped = false, guessing = false),
             "Current (informative, fixed listener)" to Refiner.Options(Refiner.PairChoice.MOST_INFORMATIVE, learnListener = false),
             "Fixed listener, steps 1.5-3.5" to Refiner.Options(Refiner.PairChoice.MOST_INFORMATIVE, learnListener = false, steps = listOf(1.5, 2.5, 3.5)),
             "Learns listener, steps 1.5-3.5" to Refiner.Options(Refiner.PairChoice.MOST_INFORMATIVE, learnListener = true, steps = listOf(1.5, 2.5, 3.5)),
