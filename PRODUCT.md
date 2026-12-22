@@ -40,7 +40,7 @@ Used on a phone with headphones on, usually while music plays in another app, of
 
 ## Evidence on Hand
 
-No testimonials, user numbers or independent reviews exist, and none may be invented. Only tested on a Galaxy A54 running Android 16.
+No testimonials, user numbers or independent reviews exist, and none may be invented. Tested mainly on a Galaxy A54 running Android 16, and on the few other phones listed in docs/INSTALL.md.
 
 ## Product Principles
 

@@ -29,7 +29,10 @@ With USB or wireless debugging on, install from a computer with:
 
 | Phone | Android |
 |---|---|
-| Samsung Galaxy A54 | 16 |
+| Samsung Galaxy A54 (the main test phone) | 16 |
+| Xiaomi Mi 11 Ultra | 14 |
+| Xiaomi Redmi Note 12 | 14 |
+| Xiaomi Redmi Note 10S | 13 |
 | Vivo Y33s | 13 |
 | Oppo A9 2020 | 11 |
 

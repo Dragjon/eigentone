@@ -21,7 +21,7 @@
 | Finding problems | Peak finder, frequency sweep, a blind A/B comparison, and speaker and car measurement with the microphone | Not in its feature list |
 | Curves and files | 350-shape library, ParametricEQ and GraphicEQ import, GraphicEQ export, share codes | Not in its feature list |
 | Ads and tracking | None. No analytics, no account | No ads<sup>[4]</sup> |
-| Availability | GitHub releases, Android 11 and newer, tested on three phones so far | Google Play, 5.5 million+ installs<sup>[4]</sup> |
+| Availability | GitHub releases, Android 11 and newer, tested on [a small number of phones](INSTALL.md#tested-phones) so far | Google Play, 5.5 million+ installs<sup>[4]</sup> |
 
 ## Where Wavelet is ahead
 

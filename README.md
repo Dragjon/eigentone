@@ -66,7 +66,7 @@ Every feature is listed in [Features](docs/FEATURES.md), every setting is explai
 3. **Connect your headphones.** Eigentone offers a correction for them, or find one on the device tab.
 
 > [!NOTE]
-> Eigentone is a pre-release, tested on three phones so far. If something doesn't work on yours, please [open an issue](https://github.com/Dragjon/eigentone/issues). [Installing and updating](docs/INSTALL.md) has the details.
+> Eigentone is a pre-release, tested on [a small number of phones](docs/INSTALL.md#tested-phones) so far. If something doesn't work on yours, please [open an issue](https://github.com/Dragjon/eigentone/issues). [Installing and updating](docs/INSTALL.md) has the details.
 
 ## Documentation
 

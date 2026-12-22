@@ -13,7 +13,7 @@ Thanks for thinking of helping. Eigentone is free and open source, and it's bett
 
 | Way to help | Code needed? | How |
 |---|---|---|
-| **Try it on your phone** | No | Eigentone has only been tested on three phones, and Android's audio differs from one maker to the next. Tell us how it works on yours, good or bad. |
+| **Try it on your phone** | No | Eigentone has only been tested on [a small number of phones](docs/INSTALL.md#tested-phones), and Android's audio differs from one maker to the next. Tell us how it works on yours, good or bad. |
 | **Report a bug** | No | Open an [issue](https://github.com/Dragjon/eigentone/issues), as [below](#reporting-a-bug) |
 | **Suggest an idea** | No | Say what you were trying to do and what got in the way. That helps more than a finished design. |
 | **Translate the app** | A little | See [Translating](#translating) |
