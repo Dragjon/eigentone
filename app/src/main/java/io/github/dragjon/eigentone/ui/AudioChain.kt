@@ -92,7 +92,8 @@ private fun AudioChain(state: AppState) {
     val attenuation by Repo.attenuationDb.collectAsStateWithLifecycle()
     val codec by MonoSwitch.codec.collectAsStateWithLifecycle()
     val open = LocalOpenEffect.current
-    val live = state.enabled && !state.bypass
+    val left = leftAloneNow()
+    val live = state.enabled && !state.bypass && left == null
     val tone = state.current.tone
     // The stage's features run while the stage can, through the helper or in Eigentone itself.
     val ready = shell.stageReady
@@ -136,6 +137,19 @@ private fun AudioChain(state: AppState) {
                             null, "AppVolume",
                         ),
                     )
+                    if (state.leaveAlone.isNotEmpty()) {
+                        val leaving = left != null && state.enabled
+                        add(
+                            Tap(
+                                stringResource(R.string.ui_leave_alone),
+                                // Lit while an app is being left alone, when nothing else here is.
+                                if (leaving) Lamp.ON else Lamp.WAITING,
+                                pluralApps(state.leaveAlone.size),
+                                left?.takeIf { leaving }?.let { stringResource(R.string.ui_chain_leaving, appLabel(androidx.compose.ui.platform.LocalContext.current, it)) },
+                                "LeaveAlone",
+                            ),
+                        )
+                    }
                     if (Disclosure.perApp(state)) {
                         val apps = state.appProfiles.size
                         val layer = state.appLayer()
@@ -362,6 +376,7 @@ private fun AudioChain(state: AppState) {
             detail = when {
                 !state.enabled -> stringResource(R.string.ui_chain_engine_off)
                 state.bypass -> stringResource(R.string.ui_chain_bypassed)
+                left != null -> stringResource(R.string.ui_chain_left_alone, appLabel(androidx.compose.ui.platform.LocalContext.current, left))
                 else -> null
             },
             top = true,

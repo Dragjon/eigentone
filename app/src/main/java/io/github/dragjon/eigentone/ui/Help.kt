@@ -95,6 +95,7 @@ object Help {
     val roomDesign = Tip(R.string.ui_studio_design, R.string.help_room_design_body)
     val evenOutApps = Tip(R.string.ui_even_out_apps, R.string.help_even_out_body)
     val appVolume = Tip(R.string.ui_app_volume, R.string.help_app_volume_body)
+    val leaveAlone = Tip(R.string.ui_leave_alone, R.string.help_leave_alone_body)
     val btCodec = Tip(R.string.ui_codec, R.string.help_codec_body)
     val ldacQuality = Tip(R.string.ui_ldac_quality, R.string.help_ldac_body)
     val btBreakups = Tip(R.string.help_breakups_title, R.string.help_breakups_body)

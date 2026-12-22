@@ -20,6 +20,8 @@ import android.service.quicksettings.TileService
 import android.content.ComponentName
 import io.github.dragjon.eigentone.R
 import io.github.dragjon.eigentone.data.AppState
+import io.github.dragjon.eigentone.data.KnownOutputs
+import io.github.dragjon.eigentone.data.LeaveAlone
 import io.github.dragjon.eigentone.data.Profiles
 import io.github.dragjon.eigentone.data.Repo
 import io.github.dragjon.eigentone.ui.MainActivity
@@ -50,6 +52,7 @@ class AudioService : Service() {
         val systemBalance: Boolean,
         val realWidth: Boolean,
         val reverbSession: Int,
+        val leftAlone: String?,
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -97,17 +100,24 @@ class AudioService : Service() {
             onOutputChanged()
             // Android lists what's already connected as soon as it's asked to tell of changes, and making the effect
             // afresh for that broke up the music a moment after each start.
-            if (added.count { realOutput(it) && knownOutputs.add(it.id) } > 0) resyncSoon("output added")
+            if (knownOutputs.added(outputs(added))) resyncSoon("output added")
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
             onOutputChanged()
-            if (removed.count { realOutput(it) && knownOutputs.remove(it.id) } > 0) resyncSoon("output removed")
+            if (knownOutputs.removed(outputs(removed), outputs(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)))) resyncSoon("output removed")
         }
     }
 
-    /** The outputs already connected, by id. */
-    private val knownOutputs = java.util.Collections.synchronizedSet(HashSet<Int>())
+    /** The outputs already connected. */
+    private val knownOutputs = KnownOutputs()
+
+    private fun outputs(devices: Array<out AudioDeviceInfo>) = devices.filter(::realOutput).map {
+        KnownOutputs.Output(
+            it.id, it.type, it.productName?.toString().orEmpty(),
+            it.sampleRates.sorted(), it.encodings.sorted(), it.channelMasks.sorted(),
+        )
+    }
 
     /** Somewhere sound is heard, rather than a microphone or the stage's own route. */
     private fun realOutput(device: AudioDeviceInfo) = device.isSink && device.type != AudioDeviceInfo.TYPE_REMOTE_SUBMIX
@@ -132,6 +142,32 @@ class AudioService : Service() {
     /** The phone's audio mode when last checked, so the end of a call can be noticed. */
     private var lastAudioMode = AudioManager.MODE_NORMAL
 
+    /** A call hands the sound to the phone app and back, which can reset the effect like an output change. */
+    @Synchronized
+    private fun onAudioMode(mode: Int) {
+        val ended = mode == AudioManager.MODE_NORMAL && lastAudioMode != AudioManager.MODE_NORMAL
+        lastAudioMode = mode
+        if (ended) resyncSoon("call ended")
+    }
+
+    /**
+     * Android's word that a call started or ended, from Android 12. Checked for once a second otherwise, which left
+     * the sound wrong for up to that much longer as a podcast resumed (issue #5).
+     */
+    private var modeListener: Any? = null
+
+    private fun listenForCalls() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val listener = AudioManager.OnModeChangedListener(::onAudioMode)
+        runCatching { audioManager.addOnModeChangedListener(mainExecutor, listener) }.onSuccess { modeListener = listener }
+    }
+
+    private fun stopListeningForCalls() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        (modeListener as? AudioManager.OnModeChangedListener)?.let { runCatching { audioManager.removeOnModeChangedListener(it) } }
+        modeListener = null
+    }
+
     override fun onCreate() {
         super.onCreate()
         running = true
@@ -151,8 +187,9 @@ class AudioService : Service() {
         // Android's own, sent by the system alone. It also comes for a finer step within a step, which the step itself
         // doesn't show, so the volume is read again through shell access.
         registerReceiver(volumeReceiver, IntentFilter(VOLUME_CHANGED_ACTION), RECEIVER_NOT_EXPORTED)
-        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter(::realOutput).forEach { knownOutputs.add(it.id) }
+        knownOutputs.added(outputs(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)))
         audioManager.registerAudioDeviceCallback(deviceCallback, null)
+        listenForCalls()
         onOutputChanged()
         scope.launch {
             combine(Repo.comparing, Repo.hearingCheckRunning) { comparing, checking -> comparing || checking }
@@ -162,8 +199,19 @@ class AudioService : Service() {
 
         scope.launch {
             // The notification names the device and the apps, which change without the settings changing.
-            combine(Repo.nowPlaying, Repo.status.map { it.mode to it.announcedApps }, Repo.output) { _, _, _ -> }
+            combine(Repo.nowPlaying, Repo.status.map { it.mode to it.announcedApps }, Repo.output, Repo.leftAlone) { _, _, _, _ -> }
                 .collect { if (Repo.state.value.enabled) updateNotification(Repo.state.value) }
+        }
+        scope.launch {
+            combine(Repo.nowPlaying, Repo.state.map { it.leaveAlone }.distinctUntilChanged()) { playing, listed -> playing to listed }
+                .collectLatest { (playing, listed) ->
+                    val next = LeaveAlone.next(playing, Repo.leftAlone.value, listed)
+                    Repo.leftAlone.value = next.app
+                    if (next.holding) {
+                        delay(LeaveAlone.HOLD_MS)
+                        Repo.leftAlone.value = null
+                    }
+                }
         }
         engine.refreshRequested = { scope.launch { engine.refresh() } }
         // Safe volume's line, kept going while the analyser is off screen. Only when the analyser or Safe volume's own
@@ -183,10 +231,8 @@ class AudioService : Service() {
         }
         scope.launch {
             while (true) {
-                // A call hands the sound to the phone app and back, which can reset the effect like an output change.
-                val mode = audioManager.mode
-                if (mode == AudioManager.MODE_NORMAL && lastAudioMode != AudioManager.MODE_NORMAL) resyncSoon("call ended")
-                lastAudioMode = mode
+                // Also on Android 12 and later, in case Android doesn't say.
+                onAudioMode(audioManager.mode)
                 val state = Repo.state.value
                 // Volume set between steps belongs to the step it was set on. Changed another way, such as with the
                 // phone's buttons, it's cleared, so the buttons move by Android's own steps from where they land.
@@ -238,9 +284,12 @@ class AudioService : Service() {
                     Repo.comparing,
                     Repo.output,
                     MonoSwitch.status.map { Triple(it.trueBalance, it.realWidth, it.reverbSession) }.distinctUntilChanged(),
-                ) { comparing, output, shell -> Triple(comparing, output.key, shell) },
-            ) { state, attenuation, night, suspended, (comparing, outputKey, shell) ->
-                Inputs(state, attenuation, night, suspended, comparing, outputKey, shell.first, shell.second, shell.third)
+                    Repo.leftAlone,
+                ) { comparing, output, shell, left -> Triple(comparing, output.key, shell to left) },
+            ) { state, attenuation, night, suspended, (comparing, outputKey, others) ->
+                val (shell, left) = others
+                // A comparison is heard whichever app plays.
+                Inputs(state, attenuation, night, suspended, comparing, outputKey, shell.first, shell.second, shell.third, left.takeUnless { comparing })
             }
                 .conflate()
                 .collect { inputs ->
@@ -306,7 +355,7 @@ class AudioService : Service() {
     }
 
     private fun applyInputs(inputs: Inputs) {
-        val (state, attenuation, night, suspended, comparing, outputKey, systemBalance, realWidth, reverbSession) = inputs
+        val (state, attenuation, night, suspended, comparing, outputKey, systemBalance, realWidth, reverbSession, leftAlone) = inputs
         if (!state.enabled) {
             stopSelf()
             return
@@ -319,6 +368,8 @@ class AudioService : Service() {
         engine.systemBalance = systemBalance
         engine.realWidth = realWidth
         engine.captureSession = reverbSession
+        engine.leaveAlone = state.leaveAlone
+        engine.leftAlone = leftAlone
         appliedState = state
         engine.apply(state)
         keepSettling()
@@ -375,10 +426,12 @@ class AudioService : Service() {
 
     override fun onDestroy() {
         running = false
+        Repo.leftAlone.value = null
         Repo.flush()
         unregisterReceiver(sessionReceiver)
         unregisterReceiver(volumeReceiver)
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
+        stopListeningForCalls()
         mediaWatcher.release()
         EigentoneWidget.refresh(this)
         engine.refreshRequested = null
@@ -437,7 +490,7 @@ class AudioService : Service() {
         if (Repo.comparing.value) return
         val apps = appsUsing(state)
         val device = Repo.output.value.label
-        val key = listOf(state.bypass, state.current.name, device, apps)
+        val key = listOf(state.bypass, state.current.name, device, apps, Repo.leftAlone.value)
         if (key == lastNotified) return
         lastNotified = key
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(state))
@@ -454,8 +507,10 @@ class AudioService : Service() {
         // header, then the apps whose sound it's shaping under a bold heading, one to a line when opened, and nothing
         // else.
         val apps = appsUsing(state)
+        val left = Repo.leftAlone.value
         val list = when {
             apps.isNotEmpty() -> apps
+            left != null -> listOf(getString(R.string.engine_left_alone, io.github.dragjon.eigentone.ui.appLabel(this, left)))
             // Global mode reaches every app, but without media access Android won't say which is playing.
             !io.github.dragjon.eigentone.engine.MediaWatcher.isAllowed(this) && Repo.status.value.sessions.isEmpty() -> listOf(getString(R.string.engine_every_app))
             else -> listOf(getString(R.string.engine_no_apps))
@@ -484,7 +539,7 @@ class AudioService : Service() {
     private fun appsUsing(state: AppState): List<String> {
         val packages = listOfNotNull(Repo.nowPlaying.value) +
             if (Repo.status.value.mode == "Per app") Repo.status.value.announcedApps else emptyList()
-        return packages.distinct().map { io.github.dragjon.eigentone.ui.appLabel(this, it) }.distinct()
+        return packages.distinct().filter { it !in state.leaveAlone }.map { io.github.dragjon.eigentone.ui.appLabel(this, it) }.distinct()
     }
 
     private fun servicePending(action: String, code: Int): PendingIntent = PendingIntent.getService(

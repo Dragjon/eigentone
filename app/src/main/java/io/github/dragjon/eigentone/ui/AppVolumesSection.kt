@@ -58,12 +58,12 @@ fun AppVolumesSection(state: AppState) {
             // What it's learned of each app, and the change it gives, so it can be seen doing something, each with
             // its own delete button (user decision).
             val learned = learnedShown
-                .filterKeys { it !in state.appVolumes && it !in state.evenOutLeftOut && it != context.packageName }
+                .filterKeys { it !in state.appVolumes && it !in state.evenOutLeftOut && it !in state.leaveAlone && it != context.packageName }
                 .entries.sortedBy { appLabel(context, it.key).lowercase() }
             learned.forEach { (pkg, l) ->
                 RowDivider()
                 val change = evened[pkg]
-                EvenedRow(
+                AppRow(
                     appLabel(context, pkg),
                     when {
                         l.heardS < io.github.dragjon.eigentone.data.LoudnessMatch.MIN_HEARD_S -> stringResource(R.string.ui_even_out_learning)
@@ -77,7 +77,7 @@ fun AppVolumesSection(state: AppState) {
             // Left out, so they can be brought back.
             state.evenOutLeftOut.filter { it !in state.appVolumes }.sortedBy { appLabel(context, it).lowercase() }.forEach { pkg ->
                 RowDivider()
-                EvenedRow(
+                AppRow(
                     appLabel(context, pkg),
                     stringResource(R.string.ui_even_out_left_out),
                     buttonIcon = androidx.compose.ui.graphics.vector.rememberVectorPainter(androidx.compose.material.icons.Icons.Filled.Add),
@@ -160,7 +160,7 @@ fun AppVolumesSection(state: AppState) {
 
 /** An app and what's been done for it, with a button at its end. */
 @Composable
-private fun EvenedRow(
+internal fun AppRow(
     label: String,
     value: String,
     buttonIcon: androidx.compose.ui.graphics.painter.Painter,

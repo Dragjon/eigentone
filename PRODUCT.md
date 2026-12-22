@@ -30,7 +30,7 @@ Used on a phone with headphones on, usually while music plays in another app, of
 - Presets per output, noise mode and app, with app presets optionally layered over the device's, search, folders, share codes, backups, a Quick Settings tile, a widget and app icon shortcuts.
 - Compressor, harshness and boom tamers, volume leveller, scheduled night mode, loudness compensation, limiter, balance per output, stereo width, optional virtual surround, and reverb on apps that announce their audio.
 - Volume in 1% steps from the strip's drawer, and Safe volume, an estimate of the level at the ears in dBA with safe weekly listening time. It's an estimate and says so.
-- Android doesn't allow channel mixing (so no mono), crossfeed or head tracking here. Nothing may be drawn as a live measurement unless it really is one.
+- Android doesn't let an EQ app mix channels, so Mono, real stereo width, Crossfeed and Studio need shell access. Head tracking isn't possible. Nothing may be drawn as a live measurement unless it really is one.
 
 ## Brand Commitments
 

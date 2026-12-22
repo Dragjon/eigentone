@@ -4,7 +4,7 @@
 
 Find the symptom, then work down its list. When an effect seems to do nothing, the quickest check is **Settings → Audio chain**, which shows every stage the sound passes through and says why anything is waiting or didn't start.
 
-**Symptoms:** [The EQ makes no difference](#the-eq-makes-no-difference) · [Only some apps are affected](#only-some-apps-are-affected) · [The EQ stops when the screen is off](#the-eq-stops-when-the-screen-is-off) · [Settings stop applying after a call or a change of headphones](#settings-stop-applying-after-a-call-or-a-change-of-headphones) · [Crackling or distortion](#crackling-or-distortion) · [It got quieter](#it-got-quieter) · [The wrong preset loads](#the-wrong-preset-loads) · [Allow notification access is greyed out](#allow-notification-access-is-greyed-out) · [Shell stopped](#shell-stopped) · [Video or games sound late](#video-or-games-sound-late) · [Bluetooth breaks up](#bluetooth-breaks-up) · [The spectrum or Safe volume graph is empty](#the-spectrum-or-safe-volume-graph-is-empty) · [An effect says it's waiting](#an-effect-says-its-waiting) · [Reporting a problem](#reporting-a-problem)
+**Symptoms:** [The EQ makes no difference](#the-eq-makes-no-difference) · [Only some apps are affected](#only-some-apps-are-affected) · [The EQ stops when the screen is off](#the-eq-stops-when-the-screen-is-off) · [Settings stop applying after a call or a change of headphones](#settings-stop-applying-after-a-call-or-a-change-of-headphones) · [Crackling or distortion](#crackling-or-distortion) · [It got quieter](#it-got-quieter) · [The EQ does nothing in one app](#the-eq-does-nothing-in-one-app) · [The wrong preset loads](#the-wrong-preset-loads) · [Allow notification access is greyed out](#allow-notification-access-is-greyed-out) · [Shell stopped](#shell-stopped) · [Video or games sound late](#video-or-games-sound-late) · [Bluetooth breaks up](#bluetooth-breaks-up) · [The spectrum or Safe volume graph is empty](#the-spectrum-or-safe-volume-graph-is-empty) · [An effect says it's waiting](#an-effect-says-its-waiting) · [Reporting a problem](#reporting-a-problem)
 
 ## The EQ makes no difference
 
@@ -64,6 +64,10 @@ If it crackles only on Bluetooth, see [Bluetooth breaks up](#bluetooth-breaks-up
 That's usually **automatic headroom** doing its job. It turns the level down by your largest boost so boosts can't clip. Turn the phone's volume up to make up for it. Cutting what you don't want, rather than boosting what you do, keeps the level up.
 
 For fair comparisons, keep **Level-matched bypass** on (Settings → Level), so Bypass doesn't sound better just by being louder.
+
+## The EQ does nothing in one app
+
+Check **Settings → Apps → [Leave alone](06-settings.md#leave-alone)**. The strip at the top says when the app playing is left alone.
 
 ## The wrong preset loads
 

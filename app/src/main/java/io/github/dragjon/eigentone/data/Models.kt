@@ -322,6 +322,8 @@ data class AppState(
     val evenOutApps: Boolean = false,
     /** Apps left out of evening out, by package, which play at their own volume. */
     val evenOutLeftOut: Set<String> = emptySet(),
+    /** Apps the EQ and everything with it step aside for while they play, by package. See [LeaveAlone]. */
+    val leaveAlone: Set<String> = emptySet(),
     /** What's been learned of each app's loudness, as [LoudnessMatch.Learned] text, by package. */
     val appLoudness: Map<String, String> = emptyMap(),
     /**

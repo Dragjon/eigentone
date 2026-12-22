@@ -9,6 +9,17 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 
 **Releases:** [0.47.0](#0470) · [0.46.0](#0460) · [0.45.0](#0450) · [0.44.1](#0441) · [0.44.0](#0440) · [0.43.1](#0431) · [0.43.0](#0430) · [0.42.0](#0420) · [0.41.3](#0413) · [0.41.2](#0412) · [0.41.1](#0411) · [0.41.0](#0410) · [0.40.2](#0402) · [0.40.1](#0401) · [0.40.0](#0400) · [0.39.1](#0391) · [0.39.0](#0390) · [0.38.1](#0381) · [0.38.0](#0380) · [0.37.0](#0370) · [0.36.0](#0360) · [0.35.0](#0350) · [0.34.0](#0340)
 
+## Unreleased
+
+**New:**
+
+- **Leave an app alone.** In Settings, under Apps, choose apps that play as if Eigentone were off, such as one with its own equaliser. While one plays, your EQ and effects step aside, whichever preset is in use, and they come back when another app plays. Anything else playing at the same time goes without them too, as Android mixes every app's sound before the EQ. It needs notification access or shell access, and most games are only noticed with shell access.
+
+**Fixed:**
+
+- **The song broke up several times as Eigentone started.** With Mono, width, crossfeed, Studio or reverb on through shell access, Eigentone took over the sound three times in a row, then made its EQ again a few seconds later. It now takes over once.
+- **The EQ comes back sooner after a call.** Eigentone checked once a second whether a call had ended, so a podcast could resume without its EQ for a moment. On Android 12 and newer it now hears of it at once.
+
 ## 0.47.0
 
 **Smoother, longer-lasting and more accurate.** Changing presets no longer clicks or breaks up, shell access no longer drains the battery with nothing playing, bass lands where the curve puts it, and the listening tests have been reworked after a full review of the app against published research.

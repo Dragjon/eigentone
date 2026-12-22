@@ -71,7 +71,7 @@ object LoudnessWatcher {
                 metering = true
                 val own = context.packageName
                 // Apps set by hand keep their setting, and apps left out play as they are.
-                val byHand = state.appVolumes.keys + state.evenOutLeftOut
+                val byHand = state.appVolumes.keys + state.evenOutLeftOut + state.leaveAlone
                 synchronized(this@LoudnessWatcher) {
                 for (pair in line.split(',')) {
                     val pkg = pair.substringBefore('=', "").trim()

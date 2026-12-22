@@ -115,6 +115,9 @@ object Repo {
     /** The app playing right now, or none while nothing plays, shown under the output in the strip. */
     val nowPlaying = MutableStateFlow<String?>(null)
 
+    /** The app being left alone now, or null. Set by the service, and never saved. See [LeaveAlone]. */
+    val leftAlone = MutableStateFlow<String?>(null)
+
     private val _canUndo = MutableStateFlow(false)
     val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
 
@@ -528,6 +531,16 @@ object Repo {
         }
     }
 
+    /** Has Eigentone step aside for an app, or stop doing so, at once if it's the one playing. */
+    fun setLeftAlone(packageName: String, on: Boolean) {
+        val playing = playingApp.value
+        _state.update { LeaveAlone.set(it, packageName, on, playing) }
+        val state = _state.value
+        if (packageName != playing || state.stackAppPresets) return
+        // In place of the device's, the app's own preset goes or comes back with it.
+        if (on) backFromApp() else state.appProfiles[packageName]?.let(::findPreset)?.let { if (state.current.id != it.id) bringForApp(it) }
+    }
+
     /** Loads an app's preset in place of the device's, noting what to go back to. */
     private fun bringForApp(preset: Preset) {
         // A preset picked by hand since the last app brought one is what's in use now, and what to go back to.
@@ -556,7 +569,8 @@ object Repo {
         playingApp.value = packageName
         if (packageName != null) recentApps.value = (listOf(packageName) + recentApps.value.filter { it != packageName }).take(RECENT_APPS)
         val state = _state.value
-        val preset = packageName?.let { state.appProfiles[it] }?.let(::findPreset)
+        // One left alone has no use for a preset, which would only change the sound behind it.
+        val preset = packageName?.takeIf { it !in state.leaveAlone }?.let { state.appProfiles[it] }?.let(::findPreset)
         if (state.stackAppPresets) {
             // An app without a preset of its own plays with the device's alone.
             _state.update { it.copy(appLayerId = preset?.id) }

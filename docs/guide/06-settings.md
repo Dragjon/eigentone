@@ -2,7 +2,7 @@
 
 [← Device tab](05-device-tab.md) · [Guide contents](README.md) · [Next: Shell access →](07-shell-access.md)
 
-**On this page:** [Volume](#volume) · [Level](#level) · [Audio chain](#audio-chain) · [App volume](#app-volume) · [Video and games](#video-and-games) · [Appearance](#appearance) · [Accessibility](#accessibility) · [Controls](#controls) · [Shell access](#shell-access) · [Engine](#engine) · [Help and reset](#help-and-reset) · [Troubleshooting](#troubleshooting) · [Status](#status-advanced) · [Open source](#open-source)
+**On this page:** [Volume](#volume) · [Level](#level) · [Audio chain](#audio-chain) · [App volume](#app-volume) · [Leave alone](#leave-alone) · [Video and games](#video-and-games) · [Appearance](#appearance) · [Accessibility](#accessibility) · [Controls](#controls) · [Shell access](#shell-access) · [Engine](#engine) · [Help and reset](#help-and-reset) · [Troubleshooting](#troubleshooting) · [Status](#status-advanced) · [Open source](#open-source)
 
 Open Settings with **⚙** at the top right, and tap it again to go back. The header shows the version you're running, such as *Eigentone 0.47.0*.
 
@@ -65,14 +65,14 @@ A map of the path your sound takes, from the app to your ears, with each stage's
 | Stage | What it shows |
 |---|---|
 | **Apps playing** | Which apps are playing now |
-| **Each app** | App volumes, Even out apps and per-app presets, and which app's preset is layering now |
+| **Each app** | App volumes, Even out apps, apps left alone and per-app presets, and which app is left alone or whose preset is layering now |
 | **Before mixing** | The shell access stage, with Mono, Stereo width, Crossfeed, Studio and Reverb, and whether video apps and games skip them |
 | **Level in** | The input level, balance, and whether automatic headroom is making room for boosts |
 | **EQ curve** | The preset, headphone correction, tone, ear correction and quiet listening |
 | **Dynamics** | Night mode (and its schedule), the compressor, the leveller, Clarity, Bass character and the limiter, with which one is in charge |
 | **Phone's effects** | The phone's own virtual surround, when used |
 
-Each stage says **Running**, **Set, but waiting** (such as *Waiting for shell access* or *Waiting for an app to play*), **Off**, or why it **didn't start**. When Eigentone is off, or Bypass is on, the chain says so, as the sound then goes straight to the output.
+Each stage says **Running**, **Set, but waiting** (such as *Waiting for shell access* or *Waiting for an app to play*), **Off**, or why it **didn't start**. When Eigentone is off, Bypass is on, or an app is being [left alone](#leave-alone), the chain says so, as the sound then goes straight to the output.
 
 This is the fastest way to answer "why isn't this effect doing anything?".
 
@@ -112,6 +112,21 @@ It reads apps' levels through shell access only while something plays.
 Neither adds delay or records anything. Some games play through a low-latency route that effects can't reach, so they can be turned down but not up.
 
 Apps not added play as usual. **Remove** hands an app back its own volume, as does turning Eigentone off.
+
+## Leave alone
+
+Apps that play as if Eigentone were off, such as one with its own equaliser, or a game. While one plays, your EQ, headphone correction and effects step aside, whichever preset is in use. They come back when another app plays, or 10 seconds after it stops.
+
+**Needs notification access or [shell access](07-shell-access.md)**, so Eigentone knows which app is playing. Most games don't tell Android what they're playing, so they're only noticed with shell access.
+
+Tap **Leave an app alone** and choose it. The app playing now is offered first. While it plays, the strip at the top, the notification and the audio chain say it's left alone. Its delete button takes it off the list.
+
+- **Anything else playing at the same time goes without the EQ too**, because Android mixes every app's sound together before the EQ.
+- **It can get louder**, as the room your EQ keeps for its boosts isn't needed.
+- **Balance stays**, and so does an [app volume](#app-volume) you've set. Even out apps leaves it out.
+- **Width, Crossfeed, Studio, Reverb and Mono skip it**, so it has no added delay.
+- **A [per-app preset](04-presets.md#per-app-presets) isn't used** while the app is on this list.
+- Listening tests and comparisons still play while it's open, so you can hear them.
 
 # Look and feel
 

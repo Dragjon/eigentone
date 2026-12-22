@@ -107,7 +107,10 @@ private fun outputIcon(output: OutputInfo): Int = when {
  * compressor is compressing, for example, so it's shown as on rather than with an invented meter.
  */
 @Composable
-fun LiveStrip(state: AppState, showCurve: Boolean) {
+fun LiveStrip(saved: AppState, showCurve: Boolean) {
+    val left = leftAloneNow()
+    // As it's heard, so an app left alone shows no effects.
+    val state = remember(saved, left) { io.github.dragjon.eigentone.data.LeaveAlone.heard(saved, left) }
     val output by Repo.output.collectAsStateWithLifecycle()
     val scheduledNight by Repo.scheduledNight.collectAsStateWithLifecycle()
     val shell by io.github.dragjon.eigentone.engine.MonoSwitch.status.collectAsStateWithLifecycle()
@@ -227,7 +230,7 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
         val stripContext = androidx.compose.ui.platform.LocalContext.current
         val playingName = remember(nowPlaying) { nowPlaying?.let { appLabel(stripContext, it) } }
         var lastPlaying by remember { mutableStateOf("") }
-        if (playingName != null) lastPlaying = playingName
+        if (playingName != null) lastPlaying = if (nowPlaying == left) stringResource(R.string.ui_strip_left_alone, playingName) else playingName
         // The name, with the playing app small and quiet below it, so neither is squeezed (user decision).
         Column(Modifier.weight(1f)) {
         Text(
@@ -259,7 +262,7 @@ fun LiveStrip(state: AppState, showCurve: Boolean) {
                 .grownBy(nameScale),
         )
         AnimatedVisibility(
-            visible = playingName != null && working,
+            visible = playingName != null && (working || (left != null && state.enabled)),
             enter = fadeIn(tween(STRIP_MS)) + expandVertically(tween(STRIP_MS)),
             exit = fadeOut(tween(STRIP_MS / 2)) + androidx.compose.animation.shrinkVertically(tween(STRIP_MS)),
         ) {

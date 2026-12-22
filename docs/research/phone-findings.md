@@ -31,10 +31,22 @@ Issue #5 was never reproduced. On a Galaxy A54, sound through the EQ matched to 
 
 The two drawing figures aren't a clean comparison: Battery saver was on for the second and wasn't noted for the first.
 
+## Starting up
+
+Seen in one start's log on a Galaxy A54, just after an update, with Spotify playing. Android ends the playing app's stream each time the stage's route is added or taken away, so each of these broke up the song:
+
+| Seconds after start | What happened | Now |
+|---|---|---|
+| 0.1 | The stage started in the shell helper | Waits up to 10 seconds for the permission instead |
+| 4.8 | The permission was lent, and it moved into Eigentone | The one start |
+| 6.0 | The list of apps that skip it was sent, which starts it again | Sent before it starts |
+| 10.2 | Android reported the earbuds as removed and added, and the effect was made again. They were the same earbuds, and the permission just lent had revealed their address | Ignored when only the address changed. A new number, format, rate or channels still counts, for issue #5 |
+
+One break is left, as the sound can't be taken over without Android ending the stream.
+
 ## Not explained
 
 - The LDAC menu once offered only Automatic and AAC while the phone offered LDAC too. A restart fixed it.
-- The effect was made again about 6 seconds after one start, as an output came or went. Which output wasn't confirmed.
 - A small breakup near the end of one song came with "RecordThread: buffer overflow" in the log, just after a volume change.
 
 ## Testing on a phone

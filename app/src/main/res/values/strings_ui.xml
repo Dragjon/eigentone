@@ -479,6 +479,22 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_fold_open_source" formatted="false">Source code and licences</string>
     <string name="ui_fold_status" formatted="false">What the EQ is doing right now</string>
     <string name="ui_fold_shell" formatted="false">Setting up, and what it adds</string>
+    <string name="ui_leave_alone" formatted="false">Leave alone</string>
+    <string name="ui_fold_leave_alone" formatted="false">Apps that play without Eigentone</string>
+    <string name="ui_leave_alone_add" formatted="false">Leave an app alone</string>
+    <string name="ui_leave_alone_detail" formatted="false">While it plays, your EQ and effects step aside.</string>
+    <string name="ui_leave_alone_detail_no_shell" formatted="false">While it plays, your EQ and effects step aside. Most games are only noticed with shell access.</string>
+    <string name="ui_leave_alone_needs_access" formatted="false">Eigentone has to know which app is playing first.</string>
+    <string name="ui_leave_alone_allow" formatted="false">Allow seeing what\'s playing</string>
+    <string name="ui_leave_alone_choose" formatted="false">Leave which app alone?</string>
+    <string name="ui_leave_alone_now">Left alone now</string>
+    <string name="ui_leave_alone_remove">Stop leaving %1$s alone</string>
+    <string name="ui_leave_alone_removed">%1$s is no longer left alone</string>
+    <string name="ui_strip_left_alone">%1$s, left alone</string>
+    <string name="ui_chain_leaving">Leaving %1$s alone now</string>
+    <string name="ui_chain_left_alone">%1$s is left alone, so everything here is skipped while it plays.</string>
+    <string name="engine_left_alone">None, %1$s is left alone</string>
+    <string name="help_leave_alone_body" formatted="false">Apps here play as if Eigentone were off. While one plays, your EQ, headphone correction and effects step aside, whichever preset is in use, and come back when another app plays. Useful for an app with its own equaliser, or a game.\n\nAndroid mixes every app\'s sound together before the EQ, so anything else playing at the same time goes without it too. It can get louder, as the room your EQ keeps for its boosts isn\'t needed.\n\nBalance stays, and so does a volume you\'ve set for the app. Listening tests and comparisons still play, so you can hear them.\n\nEigentone has to know which app is playing, through notification access or shell access. Most games are only noticed with shell access.</string>
     <string name="ui_fold_app_volume" formatted="false">Each app\'s volume, and evening them out</string>
     <string name="ui_fold_troubleshooting" formatted="false">When the EQ doesn\'t reach an app</string>
     <string name="ui_open_shell_access" formatted="false">Open shell access settings</string>

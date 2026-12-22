@@ -28,6 +28,11 @@ object VideoApps {
     private var cachedFor = ""
     private var cachedAt = 0L
 
+    /** The user ids of [packages], leaving out any that aren't installed. */
+    fun uidsOf(context: Context, packages: Set<String>): List<Int> = packages.mapNotNull { pkg ->
+        runCatching { context.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
+    }
+
     /**
      * The user ids of the apps that skip the stage, sorted, looked up again at most once a minute: video apps, and
      * games when [games]. A game can't hold its picture back for the sound at all, so any delay is heard.

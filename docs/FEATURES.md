@@ -94,6 +94,7 @@ Android only lets an EQ app shape each channel on its own. Shell access gives Ei
 | Feature | What it does |
 |---|---|
 | **Automatic presets** | Load a preset per output, per earbud noise mode and per app. |
+| **Leave an app alone** | Choose apps that play as if Eigentone were off, such as one with its own equaliser. The EQ steps aside while one plays, and comes back after. |
 | **Layered app presets** | An app's preset can be added on top of your device's preset instead of replacing it, so you can tune one app without losing your headphones' own sound. Where both change the same sound, choose Add, Softened or Larger. |
 | **A tab for what's playing** | Named and drawn for it: Phone, Headphones, Earbuds, Speaker or Car, with an animation when the device changes. Its page offers what suits that device. |
 | **Preset search and folders** | Find and organise your presets, with starred favourites listed first. |

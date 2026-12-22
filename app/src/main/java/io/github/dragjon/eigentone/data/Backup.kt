@@ -20,6 +20,7 @@ data class Backup(
     // Null in a backup from before it existed, which leaves it as it is.
     val evenOutApps: Boolean? = null,
     val evenOutLeftOut: Set<String> = emptySet(),
+    val leaveAlone: Set<String> = emptySet(),
     val studioRooms: List<StudioRoom> = emptyList(),
     val videoInSync: Boolean? = null,
     val gamesInSync: Boolean? = null,
@@ -54,6 +55,7 @@ object BackupCodec {
             appVolumes = state.appVolumes,
             evenOutApps = state.evenOutApps,
             evenOutLeftOut = state.evenOutLeftOut,
+            leaveAlone = state.leaveAlone,
             studioRooms = state.studioRooms,
             videoInSync = state.videoInSync,
             gamesInSync = state.gamesInSync,
@@ -101,6 +103,7 @@ object BackupCodec {
             appVolumes = state.appVolumes + backup.appVolumes.filterValues { it.isFinite() }.mapValues { AppVolumes.clamp(it.value) },
             evenOutApps = backup.evenOutApps ?: state.evenOutApps,
             evenOutLeftOut = state.evenOutLeftOut + backup.evenOutLeftOut,
+            leaveAlone = state.leaveAlone + backup.leaveAlone,
             videoInSync = backup.videoInSync ?: state.videoInSync,
             gamesInSync = backup.gamesInSync ?: state.gamesInSync,
             // Added to what's here, without repeats, and only rooms whose design reads.
@@ -130,6 +133,7 @@ object BackupCodec {
             appVolumes = before.appVolumes,
             evenOutApps = before.evenOutApps,
             evenOutLeftOut = before.evenOutLeftOut,
+            leaveAlone = before.leaveAlone,
             videoInSync = before.videoInSync,
             gamesInSync = before.gamesInSync,
             studioRooms = before.studioRooms,

@@ -99,6 +99,16 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
     /** Set by the service before [apply]. Takes the sound out of the path during the hearing check. */
     var suspended = false
 
+    /**
+     * Set by the service before [apply]. Apps to leave alone, and the one playing now. On every app's sound at once
+     * the EQ steps aside while one plays; on an app's own session, only that app's does.
+     */
+    var leaveAlone: Set<String> = emptySet()
+    var leftAlone: String? = null
+
+    private fun leftAlone(chain: Chain): Boolean =
+        if (chain.session == 0) leftAlone != null else !comparing && pendingSessions[chain.session] in leaveAlone
+
     /** The phone refused its surround effect, so stereo width stands in until the service next starts. */
     private var systemSurroundRefused = false
 
@@ -146,7 +156,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             reverbs.keys.toList().forEach(::releaseReverb)
             return
         }
-        val targets = if (captureSession != 0) listOf(captureSession) else pendingSessions.keys.toList()
+        val targets = if (captureSession != 0) listOf(captureSession) else pendingSessions.filterValues { it !in leaveAlone }.keys.toList()
         reverbs.keys.filter { it !in targets }.forEach(::releaseReverb)
         for (session in targets) {
             if (session in reverbRefused) continue
@@ -444,7 +454,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
         // made two amounts of bass sound the same (tester report).
         val allowed = if (comparing) surroundAllowed.copy(appLayerId = null) else surroundAllowed
         val target = Processing.target(
-            if (suspended) allowed.copy(bypass = true, matchBypass = false) else allowed,
+            if (suspended || leftAlone(chain)) allowed.copy(bypass = true, matchBypass = false) else allowed,
             attenuationDb,
             scheduledNight,
             outputKey,
@@ -483,6 +493,7 @@ class EffectEngine(private val onStatus: (EngineStatus) -> Unit) {
             val started = System.nanoTime()
             val goingDown = chain.lastInput.isNaN() || step.inputDb < chain.lastInput
             // Bypass is the plain sound to compare against, so it has no balance either.
+            // An app left alone keeps it, as it makes up for the headphones, whichever app plays.
             // With Android's own balance set by shell access, this one stays centred, so the two don't add up.
             val balance = if (off || systemBalance) 0.0 else state.balanceFor(outputKey)
             if (goingDown) pushInput(chain, step.inputDb, balance)

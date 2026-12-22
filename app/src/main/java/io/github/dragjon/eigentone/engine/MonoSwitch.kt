@@ -434,6 +434,9 @@ object MonoSwitch {
     /** The helper that was last asked to attach [StageHost], so each helper is asked once. */
     private var hostAskedOf = -1
 
+    /** Until when the permission just asked for is waited on, before the stage runs in the helper instead. */
+    private var hostDueBy = 0L
+
     private val serviceArgs by lazy {
         Shizuku.UserServiceArgs(ComponentName(BuildConfig.APPLICATION_ID, MonoUserService::class.java.name))
             .daemon(false)
@@ -480,7 +483,7 @@ object MonoSwitch {
                     // Which impulse response too, so picking another one is sent even at the same mix.
                     io.github.dragjon.eigentone.data.Studio.amount(state, checking), state.current.tone.studio,
                     // And what decides whether the stage is held running, and which apps skip it.
-                    state.enabled, state.videoInSync, state.gamesInSync, usesStage(state))
+                    state.enabled, state.videoInSync, state.gamesInSync, state.leaveAlone, usesStage(state))
             }
                 .distinctUntilChanged()
                 // Dragging the slider changes this many times a second. Only the latest matters, so a slow answer
@@ -658,10 +661,19 @@ object MonoSwitch {
         if (!held && access == Access.READY && ShellHelper.paired() && hostAskedOf != ShellHelper.generation) {
             hostAskedOf = ShellHelper.generation
             val answer = ShellHelper.send("host ${app.packageName}")
-            if (answer != "ok") Log.w(TAG, "Stage host not attached: $answer")
+            if (answer != "ok") Log.w(TAG, "Stage host not attached: $answer") else {
+                hostDueBy = android.os.SystemClock.elapsedRealtime() + HOST_WAIT_MS
+                scope.launch {
+                    delay(HOST_WAIT_MS)
+                    if (!StageHost.held(app)) syncNow(changed = true)
+                }
+            }
         }
         val at = when {
             held -> StageAt.HERE
+            // About to be lent, so it starts once, here. Started in the helper meanwhile, it moved a few seconds later,
+            // and the song broke up both times (user report).
+            access == Access.READY && stageAt != StageAt.HELPER && android.os.SystemClock.elapsedRealtime() < hostDueBy -> StageAt.NONE
             access == Access.READY -> StageAt.HELPER
             else -> StageAt.NONE
         }
@@ -677,6 +689,26 @@ object MonoSwitch {
             forgetApplied()
         }
         val stage = at != StageAt.NONE
+        val wantFull = Mono.full(amount)
+        // Full Mono is the stage blending all the way, rather than Android's Mono audio setting, which only the helper
+        // can change and so needed wireless debugging (user decision). The same sound for what the stage carries.
+        val blend = if (wantFull) 1.0 else Mono.blend(amount)
+        // Video apps skip the stage, so it's set before anything starts the stage, the hold below included: sent after,
+        // it started the stage again at once, and the song broke up twice (user report). Not while blending, which is
+        // for hearing and matters more than sync.
+        val inSync = blend <= 0.0
+        val videoSkip = inSync && Repo.state.value.videoInSync
+        val gamesSkip = inSync && Repo.state.value.gamesInSync
+        // Apps left alone skip it whatever else is on, Mono included, as they were chosen by name.
+        val skipList = (VideoApps.uids(app, videoSkip, gamesSkip) + VideoApps.uidsOf(app, Repo.state.value.leaveAlone)).distinct().sorted().joinToString(",").ifEmpty { "-" }
+        val skipWant = "$skipList ${if (gamesSkip) 1 else 0}"
+        if (stage && skipWant != appliedSkip) {
+            val error = writeSkip(skipWant)
+            appliedSkip = if (error == null) skipWant else null
+            if (error != null) Log.w(TAG, "Video apps not left out of the stage: $error")
+        } else if (!stage) {
+            appliedSkip = null
+        }
         // While the current preset or any saved one uses an effect of the stage's, it runs all the time Eigentone is
         // on, playing the plain sound when the one in use doesn't need it. Started and stopped as effects came and
         // went, each start made Android restart the playing app's sound to send it to the stage, and switching to a
@@ -690,7 +722,6 @@ object MonoSwitch {
             prefs().edit().putBoolean(KEY_SET_UP, true).apply()
             if (failed != null) Log.w(TAG, "Setup through shell access left out: $failed")
         }
-        val wantFull = Mono.full(amount)
         var owned = prefs().getBoolean(KEY_OWNED, false)
         val isOn = readMono()
         when (Mono.step(false, owned, isOn)) {
@@ -698,23 +729,6 @@ object MonoSwitch {
             Mono.Step.TURN_OFF -> if (access == Access.READY && writeMono(false)) owned = setOwned(false)
             Mono.Step.FORGET -> owned = setOwned(false)
             Mono.Step.NONE -> Unit
-        }
-        // Full Mono is the stage blending all the way, rather than Android's Mono audio setting, which only the helper
-        // can change and so needed wireless debugging (user decision). The same sound for what the stage carries.
-        val blend = if (wantFull) 1.0 else Mono.blend(amount)
-        // Video apps skip the stage, so it's set before anything starts the stage. Not while blending, which is for
-        // hearing and matters more than sync.
-        val inSync = blend <= 0.0
-        val videoSkip = inSync && Repo.state.value.videoInSync
-        val gamesSkip = inSync && Repo.state.value.gamesInSync
-        val skipList = VideoApps.uids(app, videoSkip, gamesSkip).joinToString(",").ifEmpty { "-" }
-        val skipWant = "$skipList ${if (gamesSkip) 1 else 0}"
-        if (stage && skipWant != appliedSkip) {
-            val error = writeSkip(skipWant)
-            appliedSkip = if (error == null) skipWant else null
-            if (error != null) Log.w(TAG, "Video apps not left out of the stage: $error")
-        } else if (!stage) {
-            appliedSkip = null
         }
         var blendError: String? = null
         if (stage && (blend != applied || (blend > 0.0 && changed))) {
@@ -909,6 +923,9 @@ object MonoSwitch {
     }
 
     private var volumesSent: String? = null
+
+    /** Longer than lending takes: 4.3 seconds measured on a Galaxy A54 just after an update. */
+    private const val HOST_WAIT_MS = 10_000L
 
     /** Marks app volumes as sent to Eigentone's own stage rather than to a helper. */
     private const val VOLUMES_HERE = -2

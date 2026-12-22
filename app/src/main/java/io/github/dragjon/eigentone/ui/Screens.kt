@@ -611,6 +611,7 @@ private fun AppScreen(
                 "Shell" -> Tab.SYSTEM to R.string.ui_shell_access
                 "Chain" -> Tab.SYSTEM to R.string.ui_chain
                 "AppVolume" -> Tab.SYSTEM to R.string.ui_app_volume
+                "LeaveAlone" -> Tab.SYSTEM to R.string.ui_leave_alone
                 "PerApp" -> Tab.PRESETS to R.string.ui_per_app_presets
                 "Quiet" -> Tab.HEADPHONES to R.string.ui_quiet_listening
                 "Ears", "Balance" -> Tab.HEADPHONES to R.string.ui_your_ears
@@ -1202,7 +1203,7 @@ private fun TopBar(
                     onSetEnabled(on)
                 },
                 modifier = Modifier
-                    .litGlow(state.enabled && !state.bypass)
+                    .litGlow(state.enabled && !state.bypass && leftAloneNow() == null)
                     .padding(start = 8.dp)
                     // Said with the name, so the switch's own on or off is still read as its state.
                     .semantics { contentDescription = if (shellRunning) "Eigentone, $shellWords" else "Eigentone" },
@@ -1377,7 +1378,7 @@ private fun EqTab(state: AppState) {
             // Not read while the page is out of view, so the graph isn't redrawn off screen with every reading.
             spectrum = { if (pageShown() && state.analyser) spectrumState.value else null },
             selectedId = selectedId,
-            dimmed = !state.enabled || state.bypass,
+            dimmed = !state.enabled || state.bypass || leftAloneNow() != null,
             onSelect = { selectedId = it },
             onDrag = { id, freq, gain ->
                 updateFilter(id) { f -> f.copy(freq = freq, gainDb = if (f.type.hasGain) gain else f.gainDb) }
@@ -3442,7 +3443,7 @@ private fun HeadphonesTab(state: AppState) {
     }
 
     // Straight into the ears, so how loud it is matters most here (user request), and it leads the tab (user decision).
-    if (kind.isWorn) SafeVolumeSection(state)
+    if (kind.isWorn) SafeVolumeSection(io.github.dragjon.eigentone.data.LeaveAlone.heard(state, leftAloneNow()))
 
     // Headphone corrections are measured on heads, so finding one only makes sense for something worn.
     // Anything else still shows the strength of a correction its preset already has.
@@ -4234,6 +4235,7 @@ private fun SystemTab(state: AppState, status: EngineStatus) {
     SettingsGroup(stringResource(R.string.ui_group_apps))
 
     AppVolumesSection(state)
+    LeaveAloneSection(state)
     // App-wide, not part of any preset, so they live with the other settings for kinds of app rather than among the
     // effects they skip, or inside Shell access, where they read as part of setting it up (user report).
     // Every section on this tab folds, showing what's inside, so none stands open among the rest (user report).
