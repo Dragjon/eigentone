@@ -86,6 +86,7 @@ Every feature is listed in [Features](docs/FEATURES.md), every setting is explai
 | [Building Eigentone](docs/BUILDING.md) | Build from source, and where things are in the code |
 | [How the sound is built](docs/HOW-IT-WORKS.md) | The audio chain, and the decisions behind it |
 | [Design philosophies](docs/DESIGN-PHILOSOPHIES.md) | The interaction rules the app follows, and why |
+| [Research](docs/research/README.md) | What was looked up, measured and tried, with sources and how sure each finding is |
 
 ## Contributing
 
