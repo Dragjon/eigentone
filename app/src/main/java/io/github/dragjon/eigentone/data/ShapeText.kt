@@ -1,5 +1,6 @@
 package io.github.dragjon.eigentone.data
 
+import io.github.dragjon.eigentone.dsp.EqText
 import io.github.dragjon.eigentone.dsp.GraphicEq
 import java.util.Locale
 
@@ -24,7 +25,7 @@ object ShapeText {
 
     /** Accepts lines like "100 +4", "1.6k 4", "12.8 kHz: -2 dB", one per line or separated by semicolons. */
     fun parse(text: String): Parsed {
-        val parts = text.trim().removePrefix(GRAPHIC_PREFIX).split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        val parts = EqText.plain(text).trim().removePrefix(GRAPHIC_PREFIX).split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.isEmpty()) return Parsed.Problem("Add at least one frequency and level.")
         if (parts.size > MAX_POINTS) return Parsed.Problem("Use $MAX_POINTS points or fewer.")
         val points = mutableListOf<ShapePoint>()
@@ -48,7 +49,7 @@ object ShapeText {
      * detail. Returns null if the text isn't in that format or any part of it can't be read.
      */
     fun parseGraphicEq(text: String): List<ShapePoint>? {
-        val line = text.lineSequence().map { it.trim() }.firstOrNull { it.startsWith(GRAPHIC_PREFIX, ignoreCase = true) }
+        val line = EqText.plain(text).lineSequence().map { it.trim() }.firstOrNull { it.startsWith(GRAPHIC_PREFIX, ignoreCase = true) }
             ?: return null
         val parts = line.substring(GRAPHIC_PREFIX.length).split(';').map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.size > MAX_CURVE_POINTS) return null

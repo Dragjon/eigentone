@@ -19,6 +19,10 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 
 - **The song broke up several times as Eigentone started.** With Mono, width, crossfeed, Studio or reverb on through shell access, Eigentone took over the sound three times in a row, then made its EQ again a few seconds later. It now takes over once.
 - **The EQ comes back sooner after a call.** Eigentone checked once a second whether a call had ended, so a podcast could resume without its EQ for a moment. On Android 12 and newer it now hears of it at once.
+- **One damaged setting could cost a whole preset.** If something in your saved settings can't be read, such as after an update changes it, only that is reset now, and every preset keeps the rest.
+- **A backup with one bad value was turned away.** It now restores everything else in it. A file from another app is no longer reported as restored.
+- **A typed or pasted curve with a "−" minus sign wasn't read,** which is how most pages, and Eigentone itself, write it. In an imported EQ file, a gain written that way came in as 0 dB.
+- **EQ files saved by some Windows editors lost their preamp or weren't read.** They are now read in full.
 
 ## 0.47.0
 

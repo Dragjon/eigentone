@@ -623,7 +623,7 @@ object Repo {
 
     /** Returns false if the text was not a valid backup. Settings outside presets aren't included. */
     fun restoreBackup(text: String): Boolean {
-        val backup = BackupCodec.decode(text) ?: return false
+        val backup = BackupCodec.decode(text)?.takeIf { BackupCodec.isOurs(text, it) } ?: return false
         // Edits waiting on a preset the backup replaces belong to the old version.
         synchronized(this) {
             backup.presets.forEach { forgetEdits(it.id) }

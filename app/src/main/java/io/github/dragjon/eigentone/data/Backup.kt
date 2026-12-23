@@ -66,9 +66,9 @@ object BackupCodec {
         ),
     )
 
-    /** Returns null if the text is not a valid backup. */
+    /** Returns null if the text is not a valid backup. A value that won't read costs only itself. */
     fun decode(text: String): Backup? = try {
-        val backup = json.decodeFromString(Backup.serializer(), text)
+        val backup = StateReader.read(text, json, Backup.serializer())?.state ?: throw IllegalArgumentException("not a backup")
         backup.copy(
             presets = backup.presets
                 // Only user presets can be restored, so a backup can't replace a built-in.
@@ -84,6 +84,13 @@ object BackupCodec {
     } catch (e: Exception) {
         null
     }
+
+    /**
+     * Whether [backup], read from [text], is one Eigentone made. Every part of a backup may be missing, so any other
+     * app's file reads as one with nothing in it.
+     */
+    fun isOurs(text: String, backup: Backup): Boolean =
+        backup.copy(version = 1) != Backup() || ("\"presets\"" in text && "\"outputProfiles\"" in text)
 
     /** Backed-up presets and shapes replace ones with the same id, and everything else is kept. */
     fun merge(state: AppState, backup: Backup): AppState {

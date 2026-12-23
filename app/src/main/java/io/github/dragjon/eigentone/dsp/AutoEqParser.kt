@@ -66,7 +66,7 @@ object AutoEqParser {
         var preamp = 0.0
         val filters = mutableListOf<Filter>()
         var channel = FilterChannel.BOTH
-        for (line in text.lineSequence()) {
+        for (line in EqText.plain(text).lineSequence()) {
             channelRegex.find(line)?.let {
                 channel = when (it.groupValues[1].uppercase()) {
                     "L" -> FilterChannel.LEFT

@@ -3897,7 +3897,7 @@ private fun ManageSection(state: AppState) {
                 runCatching {
                     val text = resolver.openInputStream(uri)!!.use { s ->
                         // Real EQ files are tiny. The limit protects against opening the wrong file.
-                        s.readAtMost(MAX_IMPORT_BYTES).decodeToString()
+                        io.github.dragjon.eigentone.dsp.EqText.decode(s.readAtMost(MAX_IMPORT_BYTES))
                     }
                     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
@@ -3965,7 +3965,7 @@ private fun ManageSection(state: AppState) {
         scope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)!!.use { it.readAtMost(MAX_BACKUP_BYTES).decodeToString() }
+                    context.contentResolver.openInputStream(uri)!!.use { io.github.dragjon.eigentone.dsp.EqText.decode(it.readAtMost(MAX_BACKUP_BYTES)) }
                 }.getOrNull()
             }
             // A restore replaces presets with the same names, so it can be taken back for a while.

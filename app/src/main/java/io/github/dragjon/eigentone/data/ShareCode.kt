@@ -30,7 +30,7 @@ object ShareCode {
         if (body.isEmpty() || body.length > MAX_CODE_CHARS) return null
         return try {
             val text = inflate(Base64.getUrlDecoder().decode(body)) ?: return null
-            val preset = json.decodeFromString(Preset.serializer(), text)
+            val preset = StateReader.read(text, json, Preset.serializer())?.state ?: return null
             if (preset.name.isBlank()) return null
             BackupCodec.sanitise(preset).copy(id = "user:${UUID.randomUUID()}")
         } catch (e: Exception) {

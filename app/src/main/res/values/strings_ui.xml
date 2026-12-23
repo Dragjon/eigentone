@@ -2,11 +2,9 @@
 <resources>
     <string name="ui_change_preset" formatted="false">Change preset</string>
     <string name="ui_clip_risk" formatted="false">Clip risk</string>
-    <string name="ui_more" formatted="false">More</string>
     <string name="ui_all_presets" formatted="false">All presets</string>
     <string name="ui_this_preset" formatted="false">This preset</string>
     <string name="ui_files_and_backup" formatted="false">Files and backup</string>
-    <string name="ui_headphones" formatted="false">Headphones</string>
     <string name="ui_listening_tools" formatted="false">Listening tools</string>
     <string name="ui_off" formatted="false">Off</string>
     <string name="ui_compare_measurements" formatted="false">Compare measurements</string>
@@ -373,7 +371,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_room_distance" formatted="false">Distance to speakers</string>
     <string name="ui_room_spread" formatted="false">Speaker spread</string>
     <string name="help_room_design_body" formatted="false">Eigentone builds the room from these settings: two speakers in front of you in a box-shaped room. Size is the room\'s longest side. Reverb time is how long a sound takes to die away. Brightness is how hard the surfaces are, as soft ones take the highs out of the echo. Distance moves you away from the speakers, so you hear more room and less speaker. Speaker spread is the angle between them. Each change is heard once you let go of the slider. Save the room to find it again under Your rooms.</string>
-    <string name="ui_studio_open_library" formatted="false">Open the Studio library</string>
     <string name="ui_room_vocal_booth" formatted="false">Vocal booth</string>
     <string name="ui_room_vocal_booth_detail" formatted="false">Small and padded, nearly dry, as in a recording booth.</string>
     <string name="ui_room_bedroom" formatted="false">Bedroom</string>
@@ -467,7 +464,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_shell_running" formatted="false">Running while you\'re on Wi-Fi</string>
     <string name="ui_shell_running_stage" formatted="false">Ready, and running. Everything keeps working if wireless debugging is turned off</string>
     <string name="ui_shell_stopped_stage" formatted="false">Ready. Studio, width, Mono, app volumes and the codec all work, even with wireless debugging off. Shell access only runs for a moment after a restart or an update, to set this up again</string>
-    <string name="ui_open_stereo_settings" formatted="false">Open stereo settings</string>
     <string name="ui_uses_shell" formatted="false">Uses shell access.</string>
     <string name="ui_reverb_shell_note" formatted="false">With shell access, it reaches every app.</string>
     <string name="ui_fold_appearance" formatted="false">Theme and colour</string>
@@ -547,7 +543,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_adapt_to_volume" formatted="false">Adapt to volume</string>
     <string name="ui_add" formatted="false">Add</string>
     <string name="ui_add_a_shared_sound" formatted="false">Add a shared sound</string>
-    <string name="ui_add_and_manage" formatted="false">Add and manage</string>
     <string name="ui_add_filter" formatted="false">Add filter</string>
     <string name="ui_add_to_my_sound" formatted="false">Add to my sound</string>
     <string name="ui_after_you_hear_one_the_next_is_quieter_s" formatted="false">After you hear one, the next is quieter, so it\'s normal for tones to become very faint or vanish. Answer honestly rather than guessing.</string>
@@ -600,14 +595,12 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_discard_marks_title" formatted="false">Discard your marks?</string>
     <string name="ui_discard_marks_body" formatted="false">The spots you\'ve marked aren\'t added to your sound yet, and will be lost.</string>
     <string name="ui_shell_needs_notifications" formatted="false">Allow notifications first. The pairing code is typed into one.</string>
-    <string name="ui_display" formatted="false">Display</string>
     <string name="ui_done" formatted="false">Done</string>
     <string name="ui_downloading" formatted="false">Downloading…</string>
     <string name="ui_dynamics" formatted="false">Volume</string>
     <string name="ui_ear_correction" formatted="false">Ear correction</string>
     <string name="ui_earbud_noise_mode" formatted="false">Earbud noise mode</string>
     <string name="ui_edit_preset" formatted="false">Edit preset</string>
-    <string name="ui_eigentone" formatted="false">Eigentone</string>
     <string name="ui_eigentone_crashed_recently_nothing_is_se" formatted="false">Eigentone crashed recently. Nothing is sent unless you choose to.</string>
     <string name="ui_eigentone_is_off_so_both_will_sound_the" formatted="false">Eigentone is off, so both will sound the same until it\'s on.</string>
     <string name="ui_enabled" formatted="false">Enabled</string>
@@ -628,7 +621,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_getting_the_best_sound" formatted="false">Getting the best sound</string>
     <string name="ui_got_it" formatted="false">Got it</string>
     <string name="ui_graphic" formatted="false">Graphic</string>
-    <string name="ui_graphic_eq" formatted="false">Graphic EQ</string>
     <string name="ui_headphone_correction" formatted="false">Headphone correction</string>
     <string name="ui_headphone_model" formatted="false">Headphone model</string>
     <string name="ui_hear_before" formatted="false">Hear before</string>
@@ -743,8 +735,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_type" formatted="false">Type</string>
     <string name="ui_undo" formatted="false">Undo</string>
     <string name="ui_use_less_of_it_or_add_bass_or_treble_bac" formatted="false">Use less of it, or add bass or treble back</string>
-    <string name="ui_use_the_new_sound" formatted="false">Use the new sound</string>
-    <string name="ui_use_the_phone_s_virtual_surround" formatted="false">Phone\'s virtual surround</string>
     <string name="ui_use_this" formatted="false">Use this</string>
     <string name="ui_volume_leveller" formatted="false">Volume leveller</string>
     <string name="ui_what_you_found" formatted="false">What you found</string>
@@ -758,7 +748,6 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_tab_eq" formatted="false">Equaliser</string>
     <string name="ui_tab_sound" formatted="false">Effects</string>
     <string name="ui_tab_presets" formatted="false">Presets</string>
-    <string name="ui_tab_tune" formatted="false">Tune</string>
     <string name="ui_tab_system" formatted="false">Settings</string>
     <string name="ui_mode_cancelling" formatted="false">Cancelling</string>
     <string name="ui_mode_transparency" formatted="false">Transparency</string>
@@ -779,14 +768,12 @@ Surround uses your phone\'s own virtual surround, which tries to move the sound 
     <string name="ui_compress" formatted="false">Compress %1$s</string>
     <string name="ui_the_limiter_is_off_so_a" formatted="false">The limiter is off, so a lot of makeup can distort.</string>
     <string name="ui_timing_and_crossovers" formatted="false">Timing and crossovers</string>
-    <string name="ui_hide_timing_and_crossovers" formatted="false">Hide timing and crossovers</string>
     <string name="ui_listening_on" formatted="false">• Listening on: %1$s</string>
     <string name="ui_my_current_sound_recommended" formatted="false">My current sound: %1$s (recommended)</string>
     <string name="ui_question_of" formatted="false">Question %1$s of %2$s</string>
     <string name="ui_play_version" formatted="false">Play version %1$s</string>
     <string name="ui_tap_to_hear" formatted="false">Tap to hear</string>
     <string name="ui_playing" formatted="false">Playing</string>
-    <string name="ui_new" formatted="false">New</string>
     <string name="ui_changes_from" formatted="false">Changes from %1$s</string>
     <string name="ui_before" formatted="false">Before</string>
     <string name="ui_after" formatted="false">After</string>
@@ -915,7 +902,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_band_pass" formatted="false">Band pass</string>
     <string name="ui_slope" formatted="false">Slope</string>
     <string name="ui_channel" formatted="false">Channel</string>
-    <string name="ui_output_level" formatted="false">Output level</string>
     <string name="ui_measure_action" formatted="false">Measure with a microphone</string>
     <string name="ui_measure_action_detail" formatted="false">Plays tones, listens, and evens out the sound where you sit</string>
     <string name="ui_measure_title" formatted="false">Measure %1$s</string>
@@ -944,7 +930,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_dynamic_no_room" formatted="false">Waiting for a free band. The compressor, Clarity and Bass character are using the ones it needs.</string>
     <string name="help_dynamic_filter_title" formatted="false">Dynamic filter</string>
     <string name="help_dynamic_filter_body" formatted="false">A dynamic filter does its usual job, and also turns its range down while that range is louder than the threshold, like a compressor for just that part of the sound. It suits a range that only bothers you when it\'s loud, such as sharp cymbals or boomy bass notes.\n\nThreshold is where it starts, measured against the music before the preamp, and ratio is how hard it works. At 3 : 1, every 3 dB louder comes out 1 dB louder. A bell watches the range around its frequency, at least two thirds of an octave wide. A low shelf watches everything below, and a high shelf everything above.\n\nIt uses one of the six bands of Android\'s multiband compressor, which the compressor, Clarity and Bass character share. Filters higher in the list get a band first, and one that has to wait says so. Some phones have fewer bands, and then dynamic filters don\'t run. It works on both channels at once, so a filter on one side can\'t be dynamic.</string>
-    <string name="ui_output_peak" formatted="false">Peak %1$s</string>
     <string name="ui_output_meter_description" formatted="false">Output level: average %1$s, peak %2$s</string>
     <string name="help_meter_title" formatted="false">Output level</string>
     <string name="help_meter_body" formatted="false">The slim bar beside the graph shows how loud everything playing is, read by Android alongside the spectrum. The fill is the average level and the line is the peak, held for a moment so short peaks can be read. The top is full scale.\n\nIt turns red when peaks reach full scale, where sound can distort. If it does, turn the preamp down, or turn on automatic headroom or the limiter in Settings.\n\nAndroid reads the level before the phone\'s volume on some phones and after it on others, so treat it as a guide to headroom rather than to how loud it is in your ears.</string>
@@ -965,14 +950,11 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_for_from_your_hearing_check_on" formatted="false">For %1$s, from your hearing check on %2$s.</string>
     <string name="ui_for_from_your_check_on" formatted="false">For %1$s, from your check on %2$s. %3$s</string>
     <string name="ui_ear_correction_is_also_saved_for" formatted="false">Ear correction is also saved for %1$s, and turns on when connected.</string>
-    <string name="ui_nothing_added_at_this_volume" formatted="false">Nothing added at this volume.</string>
-    <string name="ui_now_adding_bass_and_treble" formatted="false">Now adding %1$s bass and %2$s treble.</string>
     <string name="ui_this_preset_s_compressor_is_on" formatted="false">This preset\'s compressor is on, so it\'s used instead.</string>
     <string name="ui_loud_music_could_reach_which_can" formatted="false">Loud music could reach %1$s, which can distort. Turn on the limiter, or lower the preamp or compressor makeup.</string>
     <string name="ui_loud_music_could_reach_the_limiter" formatted="false">Loud music could reach %1$s. The limiter is holding it back, which can flatten peaks. Lowering the preamp or compressor makeup avoids that.</string>
     <string name="ui_level_going_into_the_eq" formatted="false">Level going into the EQ: %1$s</string>
     <string name="ui_none" formatted="false">None</string>
-    <string name="ui_assign" formatted="false">Assign %1$s</string>
     <string name="ui_current_preset_assigned" formatted="false">The preset in use is the one assigned</string>
     <string name="ui_your_presets" formatted="false">Your presets</string>
     <string name="ui_general" formatted="false">General</string>
@@ -980,7 +962,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_remove_from_favourites" formatted="false">Remove %1$s from favourites</string>
     <string name="ui_edit" formatted="false">Edit %1$s</string>
     <string name="ui_delete" formatted="false">Delete %1$s</string>
-    <string name="ui_update" formatted="false">Update %1$s</string>
     <string name="ui_this_preset_uses_faders_or_a" formatted="false">This preset uses faders, a curve, a 6 or 18 dB slope, or a filter on one side. Export EQ file saves it as one curve instead, leaving out filters on one side.</string>
     <string name="ui_save_preset" formatted="false">Save preset</string>
     <string name="ui_yes" formatted="false">Yes</string>
@@ -1118,11 +1099,9 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="balance_left_on_body" formatted="false">Shell access stopped, so Eigentone couldn\'t centre Android\'s balance. Tap to centre it in Android\'s Accessibility settings.</string>
     <string name="mono_left_on_title" formatted="false">Mono audio is still on</string>
     <string name="mono_left_on_body" formatted="false">Shell access stopped, so Eigentone couldn\'t turn it off. Tap to turn it off in Android\'s Accessibility settings.</string>
-    <string name="engine_on" formatted="false">Equaliser on</string>
     <string name="engine_apps_using" formatted="false">Apps using Eigentone:</string>
     <string name="engine_no_apps" formatted="false">Nothing playing right now</string>
     <string name="engine_every_app" formatted="false">Every app</string>
-    <string name="engine_preset_line" formatted="false">%1$s · %2$s</string>
     <string name="engine_resume" formatted="false">Resume</string>
     <string name="engine_next_preset" formatted="false">Next preset</string>
     <string name="engine_turn_off" formatted="false">Turn off</string>
@@ -1142,8 +1121,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_target_diffuse" formatted="false">Reference</string>
     <string name="ui_target_published_detail" formatted="false">The correction as AutoEq published it.</string>
     <string name="ui_target_published_below_harman" formatted="false">As AutoEq published it, which aims for about %1$d dB less deep bass than Harman. If this sounds thin, try Harman.</string>
-    <string name="welcome_start" formatted="false">Start</string>
-    <string name="welcome_swipe_finish" formatted="false">Swipe to start listening</string>
     <string name="welcome_next" formatted="false">Next</string>
     <string name="ui_autoeq_detected" formatted="false">Found from the connected %1$s, best measurement first. Search for another model if these aren\'t yours.</string>
     <string name="ui_target_harman_detail" formatted="false">The curve most listeners preferred in Harman\'s tests, at about 64% of those tested.</string>
@@ -1183,13 +1160,11 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_reverb_amount" formatted="false">Reverb amount</string>
     <string name="help_reverb_amount_title" formatted="false">Reverb amount</string>
     <string name="help_reverb_amount_body" formatted="false">How loud the room\'s echo is against the music, up to as loud as the music itself at 100%. Too much can sound distant or muddy, and it needs the Limiter on to keep peaks under control, so use as little as you enjoy.</string>
-    <string name="ui_fader_touch" formatted="false">Fader touch</string>
     <string name="ui_fader_precision" formatted="false">Precision</string>
     <string name="ui_fader_smooth" formatted="false">Smooth</string>
     <string name="help_fader_touch_title" formatted="false">Fader touch</string>
     <string name="help_fader_touch_body" formatted="false">Precision keeps your finger on the fader you pressed, even if it drifts sideways, and moves it up or down from where it is, so a tap only selects it and never makes it jump. Smooth lets you sweep across the faders to draw a whole curve in one go, and shows them as a continuous line.</string>
     <string name="ui_fader_overview" formatted="false">Whole fader curve. Tap or drag to scroll the faders there.</string>
-    <string name="ui_fader_view" formatted="false">Fader view</string>
     <string name="ui_fader_view_scroll" formatted="false">Scroll</string>
     <string name="ui_fader_view_full" formatted="false">Fit all</string>
     <string name="ui_expand_faders" formatted="false">Expand faders</string>
@@ -1216,7 +1191,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_usual_volume" formatted="false">Usual volume</string>
     <string name="ui_db_below_full" formatted="false">%1$s dB below full</string>
     <string name="ui_usual_volume_for" formatted="false">For %1$s. The phone is %2$s dB below full now.</string>
-    <string name="ui_use_current_volume" formatted="false">Use the current volume</string>
     <string name="help_usual_volume_title" formatted="false">Usual volume</string>
     <string name="help_usual_volume_body" formatted="false">The volume you normally listen at, where the music sounds balanced. Nothing is added there or louder, and more is added the further below it you go. Set your usual volume, play music, and tap Use the current volume. Each pair of headphones keeps its own.</string>
     <string name="ui_bass_character" formatted="false">Bass character</string>
@@ -1231,7 +1205,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_limiter_loud" formatted="false">Loud</string>
     <string name="ui_limiter_ceiling" formatted="false">Peaks stop at %1$s.</string>
     <string name="ui_limiter_more" formatted="false">Timing and gain</string>
-    <string name="ui_limiter_fewer" formatted="false">Hide timing and gain</string>
     <string name="ui_limiter_attack" formatted="false">Attack</string>
     <string name="ui_limiter_release" formatted="false">Release</string>
     <string name="ui_limiter_ratio" formatted="false">Ratio</string>
@@ -1249,7 +1222,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_fold_open" formatted="false">Show settings</string>
     <string name="ui_fold_close" formatted="false">Hide settings</string>
     <string name="ui_has_unsaved_edits" formatted="false">Unsaved edits, kept until the app closes</string>
-    <string name="ui_discard_edits" formatted="false">Discard edits</string>
     <string name="ui_edits_discarded" formatted="false">%1$s is back as it was saved.</string>
     <string name="help_discard_edits_title" formatted="false">Discard edits</string>
     <string name="help_discard_edits_body" formatted="false">Puts this preset back as it was saved. Edits are kept when you switch to another preset and back, until the app closes, so this is how to drop them. To keep them for good, use Update, or Save as new for a built-in preset.</string>
@@ -1300,8 +1272,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_name_taken" formatted="false">A preset is already called %1$s. Choose another name.</string>
     <string name="ui_sound_scope" formatted="false">These are saved with %1$s. Settings for every preset, such as the limiter and night mode, are in Settings.</string>
     <string name="ui_settings_scope" formatted="false">These apply whichever preset is in use. The Equaliser and Effects tabs change the preset itself.</string>
-    <string name="ui_stereo_and_ears" formatted="false">Stereo and ears</string>
-    <string name="ui_virtual_surround_short" formatted="false">Virtual surround</string>
     <string name="ui_tab_headphones" formatted="false">Headphones</string>
     <string name="ui_tab_phone" formatted="false">Phone</string>
     <string name="ui_tab_earbuds" formatted="false">Earbuds</string>
@@ -1312,7 +1282,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_device_scope_speaker" formatted="false">Kept for this speaker, and used again whenever it\'s connected.</string>
     <string name="ui_device_scope_car" formatted="false">Kept for this car, and used again whenever it\'s connected.</string>
     <string name="ui_ears_need_headphones" formatted="false">The hearing check and a separate EQ for each ear need headphones or earbuds. %1$s reaches both ears at once, and the room changes what each one hears.</string>
-    <string name="ui_stereo" formatted="false">Stereo</string>
     <string name="ui_your_ears" formatted="false">Your ears</string>
     <string name="ui_quiet_listening" formatted="false">Quiet listening</string>
     <string name="ui_hp_correction" formatted="false">Correction</string>
@@ -1325,8 +1294,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="help_advanced_title" formatted="false">Advanced controls</string>
     <string name="help_advanced_body" formatted="false">Turn this on to show every control, including the parametric EQ, fader options and band count, preset strength and preamp, bass frequency and character, each compressor band, the limiter\'s timing, level-matched bypass, the audio route, per-app presets, the peak finder and sweep, and the status details.\n\nWith it off, a control still shows while its setting differs from the default, so nothing you\'ve changed is ever hidden.</string>
     <string name="welcome_skip" formatted="false">Skip</string>
-    <string name="welcome_get_started" formatted="false">Get started</string>
-    <string name="welcome_continue" formatted="false">Continue</string>
     <string name="welcome_finish" formatted="false">Start listening</string>
     <string name="welcome_step_of" formatted="false">Step %1$d of %2$d</string>
     <string name="welcome_hello_title" formatted="false">Welcome to Eigentone</string>
@@ -1453,7 +1420,6 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_keep_going" formatted="false">Keep going</string>
     <string name="ui_strip_open_setting" formatted="false">Open this setting</string>
     <string name="ui_preset_copy" formatted="false">%1$s copy</string>
-    <string name="ui_duplicate_preset" formatted="false">Duplicate</string>
     <string name="ui_duplicate_preset_named" formatted="false">Duplicate %1$s</string>
     <string name="ui_favourite" formatted="false">Favourite</string>
     <string name="ui_compare_curves" formatted="false">Compare curves</string>
@@ -1464,10 +1430,7 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_curve_differences" formatted="false">How they differ</string>
     <string name="ui_curve_differences_note" formatted="false">Overall loudness is left out, as when two sounds are compared at the same level. Differences under 1 dB are too small for most people to hear.</string>
     <string name="ui_curve_same" formatted="false">%1$s and %2$s are within 1 dB of each other everywhere, so they should sound almost the same.</string>
-    <string name="ui_curve_small" formatted="false">%1$s and %2$s differ only slightly, by less than 1 dB in any range.</string>
     <string name="ui_curve_range" formatted="false">%1$s to %2$s</string>
-    <string name="ui_curve_more" formatted="false">%1$s has more %2$s, about %3$s more from %4$s.</string>
-    <string name="ui_curve_less" formatted="false">%1$s has less %2$s, about %3$s less from %4$s.</string>
     <string name="ui_curve_warmer" formatted="false">%1$s sounds warmer and fuller than %2$s</string>
     <string name="ui_curve_brighter" formatted="false">%1$s sounds brighter and more detailed than %2$s</string>
     <string name="ui_region_deep_bass" formatted="false">deep bass</string>
