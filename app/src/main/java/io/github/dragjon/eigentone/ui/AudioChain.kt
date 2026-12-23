@@ -137,19 +137,22 @@ private fun AudioChain(state: AppState) {
                             null, "AppVolume",
                         ),
                     )
-                    if (state.leaveAlone.isNotEmpty()) {
-                        val leaving = left != null && state.enabled
-                        add(
-                            Tap(
-                                stringResource(R.string.ui_leave_alone),
+                    // Shown as off with no apps chosen, as everything else here is (user report).
+                    val leaving = left != null && state.enabled
+                    add(
+                        Tap(
+                            stringResource(R.string.ui_leave_alone),
+                            when {
+                                state.leaveAlone.isEmpty() -> Lamp.OFF
                                 // Lit while an app is being left alone, when nothing else here is.
-                                if (leaving) Lamp.ON else Lamp.WAITING,
-                                pluralApps(state.leaveAlone.size),
-                                left?.takeIf { leaving }?.let { stringResource(R.string.ui_chain_leaving, appLabel(androidx.compose.ui.platform.LocalContext.current, it)) },
-                                "LeaveAlone",
-                            ),
-                        )
-                    }
+                                leaving -> Lamp.ON
+                                else -> Lamp.WAITING
+                            },
+                            if (state.leaveAlone.isEmpty()) off else pluralApps(state.leaveAlone.size),
+                            left?.takeIf { leaving }?.let { stringResource(R.string.ui_chain_leaving, appLabel(androidx.compose.ui.platform.LocalContext.current, it)) },
+                            "LeaveAlone",
+                        ),
+                    )
                     if (Disclosure.perApp(state)) {
                         val apps = state.appProfiles.size
                         val layer = state.appLayer()

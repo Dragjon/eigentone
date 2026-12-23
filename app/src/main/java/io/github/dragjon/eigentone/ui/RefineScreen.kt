@@ -37,7 +37,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dragjon.eigentone.R
 import io.github.dragjon.eigentone.data.Choice
+import io.github.dragjon.eigentone.data.FinalVote
 import io.github.dragjon.eigentone.data.Preset
+import io.github.dragjon.eigentone.data.PresetOrganiser
+import io.github.dragjon.eigentone.data.Profiles
 import io.github.dragjon.eigentone.data.Refiner
 import io.github.dragjon.eigentone.data.Repo
 import io.github.dragjon.eigentone.data.SoundFinder
@@ -50,25 +53,28 @@ private enum class RefineStep { INTRO, COMPARE, FINAL, NOTHING, KEPT, APPLIED }
 
 /**
  * Fine-tunes the current sound from many A or B answers, see [Refiner]. The live sound changes while it
- * runs, and goes back exactly as it was unless the refined sound wins a blind comparison at the end.
+ * runs, and goes back exactly as it was unless the refined sound wins the blind comparisons at the end, see [FinalVote].
  */
 @Composable
 fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
     val state by Repo.state.collectAsStateWithLifecycle()
     val output by Repo.output.collectAsStateWithLifecycle()
     // Captured once, so leaving can restore precisely what was there before.
-    val before = remember { Repo.state.value }
+    // Taken again if a headphone correction is found first, as that's the sound being refined from then on.
+    var before by remember { mutableStateOf(Repo.state.value) }
     // The same sound, with its Strength built in so the pairs play at their full size.
-    val start = remember { before.current.copy(tone = SoundFinder.atFullStrength(before.current.tone)) }
+    val start = remember(before) { before.current.copy(tone = SoundFinder.atFullStrength(before.current.tone)) }
     // The whole test plays this far down, so no side is held back by the limiter.
-    val belowDb = remember {
+    val belowDb = remember(before) {
         val shelves = listOf(List(10) { if (it < 4) 3.5 else 0.0 }, List(10) { if (it > 6) 3.5 else 0.0 }, List(10) { if (it in 4..6) 3.5 else 0.0 })
         SoundFinder.roomFor(start, shelves.map { Refiner.apply(start.tone, it) }, before.autoHeadroom)
     }
     val refiner = remember { Refiner(System.nanoTime()) }
     var step by remember { mutableStateOf(RefineStep.INTRO) }
     var progress by remember { mutableIntStateOf(0) }
+    var finding by remember { mutableStateOf(false) }
     var kept by remember { mutableStateOf(false) }
+    var vote by remember { mutableStateOf(FinalVote()) }
 
     KeepSavedSound(before)
     DisposableEffect(step) {
@@ -105,6 +111,7 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
             restore()
             RefineStep.NOTHING
         } else {
+            vote = FinalVote()
             RefineStep.FINAL
         }
     }
@@ -124,6 +131,15 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
             },
             onKeepGoing = { confirmingStop = false },
         )
+    }
+
+    if (finding) {
+        AutoEqDialog(onDismiss = { finding = false }) {
+            finding = false
+            // In place of the uncorrected sound wherever these headphones used it, or reconnecting would bring that back.
+            Repo.update { Profiles.moved(it, output.key, before.current.id, it.current.id) }
+            before = Repo.state.value
+        }
     }
 
     // Most runs end soon after the minimum, so the bar is three quarters full by then and fills the rest only
@@ -149,20 +165,24 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(stringResource(R.string.ui_before_you_start), style = MaterialTheme.typography.titleSmall, color = Palette.Text)
-                    Text(stringResource(R.string.ui_play_a_song_you_know_well_and_keep_it_pl), style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
+                    Text(stringResource(R.string.ui_refine_playlist), style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
                     Text(stringResource(R.string.ui_set_a_comfortable_volume_and_leave_it_th), style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
                     Text(stringResource(R.string.ui_listening_on, output.label), style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
                 }
-                Button(
-                    onClick = {
-                        if (!state.enabled) onSetEnabled(true)
-                        Repo.update { it.copy(bypass = false) }
-                        step = RefineStep.COMPARE
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) { Text(stringResource(R.string.ui_refine_start)) }
+                val begin = {
+                    if (!state.enabled) onSetEnabled(true)
+                    Repo.update { it.copy(bypass = false) }
+                    step = RefineStep.COMPARE
+                }
+                val tall = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                // Uncorrected headphones are further off than Refine's questions can put right, see docs/research.
+                if (output.kind.isWorn && !before.current.hasCorrection) {
+                    Text(stringResource(R.string.ui_refine_correct_first), style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
+                    Button(onClick = { finding = true }, modifier = tall) { Text(stringResource(R.string.ui_find_my_headphones_first_recommended)) }
+                    FilledTonalButton(onClick = begin, modifier = tall) { Text(stringResource(R.string.ui_refine_anyway)) }
+                } else {
+                    Button(onClick = begin, modifier = tall) { Text(stringResource(R.string.ui_refine_start)) }
+                }
             }
 
             RefineStep.COMPARE -> refiner.current?.let { pair ->
@@ -195,17 +215,9 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     SideCard("A", side == Choice.A, musicActive, Modifier.weight(1f)) { play(Choice.A) }
                     SideCard("B", side == Choice.B, musicActive, Modifier.weight(1f)) { play(Choice.B) }
                 }
-                // One answer button that follows the card being heard, so the choice is always about what's playing.
-                val pick = side ?: Choice.A
-                // Once both have played: before that there's nothing to compare, and a second tap on the button answered
+                // Once both have played: before that there's nothing to compare, and a second tap on a button answered
                 // the next pair too.
-                Button(
-                    enabled = heardB,
-                    onClick = { answer(pick) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) { Text(stringResource(if (pick == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
+                AnswerButtons(enabled = heardB, onAnswer = ::answer)
                 FilledTonalButton(
                     enabled = heardB,
                     onClick = { answer(Choice.NO_PREFERENCE) },
@@ -225,19 +237,32 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
 
             RefineStep.FINAL -> {
                 val result = remember { Refiner.levelled(start, refiner.result()) }
-                // Which side is the refined one is decided once, at random, and never shown.
-                val refinedIsA = remember { Random.nextBoolean() }
-                var side by remember { mutableStateOf(Choice.A) }
-                var heardB by remember { mutableStateOf(false) }
+                // Which side is the refined one is decided at random for each comparison, and never shown.
+                val refinedSides = remember { List(FinalVote.ROUNDS) { Random.nextBoolean() } }
+                val round = vote.votes.size.coerceAtMost(FinalVote.ROUNDS - 1)
+                val refinedIsA = refinedSides[round]
+                var side by remember(round) { mutableStateOf(Choice.A) }
+                var heardB by remember(round) { mutableStateOf(false) }
                 fun play(choice: Choice) {
                     side = choice
                     if (choice == Choice.B) heardB = true
                     val refined = (choice == Choice.A) == refinedIsA
                     hear(if (refined) result else List(result.size) { 0.0 })
                 }
-                LaunchedEffect(Unit) { play(Choice.A) }
+                LaunchedEffect(round) { play(Choice.A) }
                 fun pick(choice: Choice) {
-                    if ((choice == Choice.A) == refinedIsA) {
+                    val counted = vote.plus(
+                        when (choice) {
+                            Choice.NO_PREFERENCE -> FinalVote.Vote.UNSURE
+                            else -> if ((choice == Choice.A) == refinedIsA) FinalVote.Vote.REFINED else FinalVote.Vote.ORIGINAL
+                        },
+                    )
+                    val wins = counted.refinedWins
+                    if (wins == null) {
+                        vote = counted
+                        return
+                    }
+                    if (wins) {
                         // An ordinary edit at the starting sound's level, so the bar can save it or throw it away.
                         Repo.update { it.copy(current = before.current, bypass = before.bypass) }
                         Repo.edit { start.copy(tone = Refiner.apply(start.tone, result)) }
@@ -250,6 +275,11 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     }
                 }
 
+                Text(
+                    stringResource(R.string.ui_refine_final_round, round + 1, FinalVote.ROUNDS),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.TextDim,
+                )
                 Text(stringResource(R.string.ui_refine_final), style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
                 Text(stringResource(R.string.ui_refine_final_body), style = MaterialTheme.typography.bodyLarge, color = Palette.TextDim)
                 Text(stringResource(R.string.ui_refine_listen_tip), style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
@@ -259,19 +289,11 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                     SideCard("A", side == Choice.A, musicActive, Modifier.weight(1f)) { play(Choice.A) }
                     SideCard("B", side == Choice.B, musicActive, Modifier.weight(1f)) { play(Choice.B) }
                 }
-                Button(
-                    enabled = heardB,
-                    onClick = { pick(side) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) { Text(stringResource(if (side == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
-                // Not hearing a difference is an answer here too; it keeps the sound that was there.
+                AnswerButtons(enabled = heardB, onAnswer = ::pick)
+                // An answer here too, which counts for neither.
                 FilledTonalButton(
-                    onClick = {
-                        restore()
-                        step = RefineStep.KEPT
-                    },
+                    enabled = heardB,
+                    onClick = { pick(Choice.NO_PREFERENCE) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
@@ -279,9 +301,13 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                 UndoOrStop(
                     canUndo = true,
                     onUndo = {
-                        refiner.undo()
-                        progress--
-                        step = RefineStep.COMPARE
+                        if (vote.votes.isNotEmpty()) {
+                            vote = vote.undo()
+                        } else {
+                            refiner.undo()
+                            progress--
+                            step = RefineStep.COMPARE
+                        }
                     },
                     onStop = ::back,
                 )
@@ -309,14 +335,61 @@ fun RefineScreen(onSetEnabled: (Boolean) -> Unit, onClose: () -> Unit) {
                 refiner = refiner,
                 change = Refiner.levelled(start, refiner.result()),
                 onDone = onClose,
-            )
+            ) { UseForAWhile(before.current, output.key) }
         }
         }
     }
 }
 
+/**
+ * An answer for each side, so both take one tap. A single button followed the card being heard, and as B is heard last,
+ * B took one tap and A two (user question).
+ */
 @Composable
-private fun Outcome(title: String, body: String, refiner: Refiner, change: List<Double>?, onDone: () -> Unit) {
+internal fun AnswerButtons(enabled: Boolean, onAnswer: (Choice) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((choice, label) in listOf(Choice.A to R.string.ui_i_prefer_a, Choice.B to R.string.ui_i_prefer_b)) {
+            Button(
+                enabled = enabled,
+                onClick = { onAnswer(choice) },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+            ) { Text(stringResource(label)) }
+        }
+    }
+}
+
+/**
+ * Ears get used to a sound within minutes, so a check straight after the questions favours the refined one, while a
+ * sound used for weeks favours the old one. Some days of use and a second look are fairer than either (user idea).
+ */
+@Composable
+private fun UseForAWhile(before: Preset, outputKey: String) {
+    var savedAs by remember { mutableStateOf<String?>(null) }
+    val name = savedAs
+    Text(
+        if (name == null) stringResource(R.string.ui_refine_later) else stringResource(R.string.ui_refine_later_saved, name, before.name),
+        style = MaterialTheme.typography.bodyLarge,
+        color = Palette.TextDim,
+    )
+    if (name == null) {
+        val suggested = stringResource(R.string.ui_refine_saved_name, before.name)
+        FilledTonalButton(
+            onClick = {
+                val free = PresetOrganiser.freeName(Repo.state.value, suggested)
+                Repo.saveBeside(before, free, outputKey)
+                savedAs = free
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) { Text(stringResource(R.string.ui_refine_save_new)) }
+    }
+}
+
+@Composable
+private fun Outcome(title: String, body: String, refiner: Refiner, change: List<Double>?, onDone: () -> Unit, more: @Composable () -> Unit = {}) {
     Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
     Text(body, style = MaterialTheme.typography.bodyLarge, color = Palette.TextDim)
     if (change != null) {
@@ -335,6 +408,7 @@ private fun Outcome(title: String, body: String, refiner: Refiner, change: List<
             color = Palette.TextDim,
         )
     }
+    more()
     Button(
         onClick = onDone,
         modifier = Modifier
@@ -455,7 +529,7 @@ internal fun SilentNow() {
 /** Keeps the sound from [before] in the saved file while a tool plays previews, see [Repo.holdSaved]. */
 @Composable
 internal fun KeepSavedSound(before: io.github.dragjon.eigentone.data.AppState) {
-    DisposableEffect(Unit) {
+    DisposableEffect(before) {
         Repo.holdSaved(before)
         onDispose { Repo.holdSaved(null) }
     }

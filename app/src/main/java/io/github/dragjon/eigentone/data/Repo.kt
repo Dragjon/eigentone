@@ -370,6 +370,17 @@ object Repo {
         commit()
     }
 
+    /**
+     * Saves the sound in use as [name] and uses it wherever [before] was used on [outputKey], so it's still there when
+     * the headphones next connect. [before] stays as it was, with any edits it had waiting, to compare with later.
+     */
+    @Synchronized
+    fun saveBeside(before: Preset, name: String, outputKey: String) {
+        keepEditsOf(before)
+        saveCurrentAs(name)
+        _state.update { Profiles.moved(it, outputKey, before.id, it.current.id) }
+    }
+
     /** Overwrites the user preset the working copy came from. Built-ins cannot be overwritten. */
     @Synchronized
     fun overwriteCurrent() {

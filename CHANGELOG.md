@@ -15,6 +15,9 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 
 - **Leave an app alone.** In Settings, under Apps, choose apps that play as if Eigentone were off, such as one with its own equaliser. While one plays, your EQ and effects step aside, whichever preset is in use, and they come back when another app plays. Anything else playing at the same time goes without them too, as Android mixes every app's sound before the EQ. It needs notification access or shell access, and most games are only noticed with shell access.
 
+- **Refine my sound suggests correcting your headphones first,** if your preset has no correction. Most headphones are further off than its questions can put right.
+- **Save a refined sound beside your old one.** If it wins, one tap saves it as a new preset, to compare with your old one after a day or two.
+
 **Fixed:**
 
 - **The song broke up several times as Eigentone started.** With Mono, width, crossfeed, Studio or reverb on through shell access, Eigentone took over the sound three times in a row, then made its EQ again a few seconds later. It now takes over once.
@@ -23,6 +26,10 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 - **A backup with one bad value was turned away.** It now restores everything else in it. A file from another app is no longer reported as restored.
 - **A typed or pasted curve with a "−" minus sign wasn't read,** which is how most pages, and Eigentone itself, write it. In an imported EQ file, a gain written that way came in as 0 dB.
 - **EQ files saved by some Windows editors lost their preamp or weren't read.** They are now read in full.
+- **Sounds being compared weren't equally loud on real music.** Loudness was matched as if pink noise were playing, which has far more treble than music, so more treble played too quietly and more bass too loudly. It's now matched for music in Refine my sound, Find my sound, Compare two sounds and matched Bypass.
+- **Refine my sound often turned away a better sound.** It now ends with up to three blind comparisons rather than one, and suggests starting a playlist, so the result suits more than one song.
+- **Refine my sound and Find my sound made B easier to pick than A.** The one answer button followed the version playing, and B plays last. Each now has its own button.
+- **The audio chain left out Leave alone when no apps were chosen.** It now shows as off, like everything else there.
 
 ## 0.47.0
 

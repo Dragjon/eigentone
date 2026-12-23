@@ -3421,7 +3421,7 @@ private fun HeadphonesTab(state: AppState) {
     val saved = savedPreset(state)?.tone
 
     val kind = output.kind
-    val hasCorrection = preset.filters.any { it.gainDb != 0.0 || !it.type.hasGain } || preset.tone.importedCurve.isNotEmpty()
+    val hasCorrection = preset.hasCorrection
 
     Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(kind.icon()), contentDescription = null, tint = Palette.Lit, modifier = Modifier.padding(end = 12.dp).size(28.dp))

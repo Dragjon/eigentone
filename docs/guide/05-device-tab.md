@@ -227,7 +227,10 @@ Fine-tunes the sound you have now. You hear two slightly different versions at t
 - It expects most of what you want to be more or less bass and treble, as listening research finds, so a handful of answers about one region also says something about the rest. Changes to a single octave need clearer answers.
 - When you can't tell, say so. Answers that look like guesses count for less, so you don't end up with a change made of noise.
 - Use a song with bass, voices and cymbals. A solo instrument or speech makes differences harder to judge.
-- It ends with a blind comparison against what you had, and changes nothing unless you pick the refined version.
+- It ends with up to three blind comparisons against what you had, and changes nothing unless you pick the refined version more often.
+- Your ears get used to a sound within minutes, so if it wins, **Save as new preset** keeps it beside your old one. Use it for a day or two, then compare the two again.
+- If your preset has no headphone correction, it suggests finding one first. Most headphones are further off than these questions can put right, and Refine works best on taste. You can carry on without it.
+- Start a playlist of songs you know well first. What you like can differ a little from song to song, so a mix suits more of your music.
 
 ### Find peaks for me (Advanced)
 

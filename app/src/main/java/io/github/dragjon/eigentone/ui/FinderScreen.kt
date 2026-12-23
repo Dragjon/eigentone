@@ -282,18 +282,11 @@ private fun Compare(
         SideCard("A", side == Choice.A, musicActive, Modifier.weight(1f)) { play(Choice.A) }
         SideCard("B", side == Choice.B, musicActive, Modifier.weight(1f)) { play(Choice.B) }
     }
-    val pick = side
-    Button(
-        // Once both have played, as there's nothing to compare before that.
-        enabled = pick != null && heardB,
-        onClick = {
-            finder.choose(real(pick ?: Choice.A))
-            onAnswered()
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp),
-    ) { Text(stringResource(if (pick == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
+    // Once both have played, as there's nothing to compare before that.
+    AnswerButtons(enabled = heardB) { choice ->
+        finder.choose(real(choice))
+        onAnswered()
+    }
     FilledTonalButton(
         enabled = heardB,
         onClick = {
@@ -360,7 +353,6 @@ private fun FinalChoice(
     val newIsA = remember { kotlin.random.Random.nextBoolean() }
     var side by remember { mutableStateOf(Choice.A) }
     var heardB by remember { mutableStateOf(false) }
-    val hearingNew = (side == Choice.A) == newIsA
     fun play(choice: Choice) {
         side = choice
         if (choice == Choice.B) heardB = true
@@ -381,14 +373,7 @@ private fun FinalChoice(
         SideCard("A", side == Choice.A, musicActive, Modifier.weight(1f)) { play(Choice.A) }
         SideCard("B", side == Choice.B, musicActive, Modifier.weight(1f)) { play(Choice.B) }
     }
-    // One answer, for the sound that's playing, as in the other comparisons.
-    Button(
-        enabled = heardB,
-        onClick = if (hearingNew) onUseNew else onKeepPrevious,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp),
-    ) { Text(stringResource(if (side == Choice.B) R.string.ui_i_prefer_b else R.string.ui_i_prefer_a)) }
+    AnswerButtons(enabled = heardB) { choice -> if ((choice == Choice.A) == newIsA) onUseNew() else onKeepPrevious() }
     // Hearing no difference keeps the sound that was there.
     FilledTonalButton(
         enabled = heardB,

@@ -400,8 +400,10 @@ object Processing {
     }
 
     /**
-     * Approximate perceived level change, using K-weighted pink noise as a stand-in for music, as ITU-R BS.1770
-     * measures programme loudness. A-weighting was used before. It counts 63 Hz 26 dB down, where music at listening
+     * Approximate perceived level change on average music ([musicDb]), K-weighted as ITU-R BS.1770 measures programme
+     * loudness. Pink noise stood in for music before. It has far more treble, so a treble boost was turned down too
+     * far and a bass boost too little: pairs meant to be equally loud were 1.1 dB apart on average, 3.3 at most
+     * (docs/research/listening-tests.md). A-weighting was used before that. It counts 63 Hz 26 dB down, where music at listening
      * level is only about 3 dB down, so a bass boost was barely turned down to match. The side with more bass played
      * louder, and "louder sounds better" steered every comparison: a listener who always picked the louder side got
      * +5 dB of bass and a 5 dB scooped middle from Refine my sound (user report of poor results).
@@ -411,7 +413,7 @@ object Processing {
         var total = 0.0
         for (i in 0..LOUDNESS_STEPS) {
             val freq = Eq.logFreq(i.toDouble() / LOUDNESS_STEPS)
-            val weight = K_WEIGHTS[i]
+            val weight = LOUDNESS_WEIGHTS[i]
             val level = Eq.curveDb(filters, freq) + inputDb
             weighted += weight * 10.0.pow((level + Dynamics.gainDb(compressor, freq, level)) / 10)
             total += weight
@@ -435,8 +437,22 @@ object Processing {
             biquadDb(1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621)
     }
 
-    private val K_WEIGHTS: DoubleArray by lazy {
-        DoubleArray(LOUDNESS_STEPS + 1) { i -> 10.0.pow(kWeightDb(Eq.logFreq(i.toDouble() / LOUDNESS_STEPS)) / 10) }
+    /**
+     * How much average music has at [f] beside pink noise, in dB, level at 1 kHz. Read off the average spectrum of
+     * commercial recordings from 1950 to 2010 (Pestana, Ma and Reiss, AES 135, figure 1). Brighter and duller music
+     * comes within half a decibel of the loudness this gives.
+     */
+    fun musicDb(f: Double): Double = GraphicEq.interpolate(MUSIC_SPECTRUM, f)
+
+    private val MUSIC_SPECTRUM = listOf(
+        20.0 to -26.0, 31.0 to -21.0, 40.0 to -13.0, 50.0 to -5.0, 70.0 to 4.5, 100.0 to 6.0, 200.0 to 5.0, 500.0 to 2.0,
+        1000.0 to 0.0, 2000.0 to -3.0, 4000.0 to -6.0, 5000.0 to -9.0, 8000.0 to -11.0, 10000.0 to -13.0, 13000.0 to -19.0,
+        16000.0 to -26.0, 20000.0 to -34.0,
+    )
+
+    /** What each step of the spectrum adds to loudness: how much music has there, by how much it counts. */
+    private val LOUDNESS_WEIGHTS: DoubleArray by lazy {
+        DoubleArray(LOUDNESS_STEPS + 1) { i -> Eq.logFreq(i.toDouble() / LOUDNESS_STEPS).let { 10.0.pow((kWeightDb(it) + musicDb(it)) / 10) } }
     }
 
     /** How much the ear counts each frequency for hearing risk, in dB: A-weighting, IEC 61672, as dBA limits use. */

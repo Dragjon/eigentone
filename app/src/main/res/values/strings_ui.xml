@@ -1384,21 +1384,29 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_refine" formatted="false">Refine my sound</string>
     <string name="ui_refine_detail" formatted="false">Fine-tunes the sound you have by comparing pairs</string>
     <string name="help_refine_title" formatted="false">Refine my sound</string>
-    <string name="help_refine_body" formatted="false">Fine-tunes the sound you have now. You hear two slightly different versions at the same loudness, in a random order, and pick the better one. One answer can be a fluke, so Refine never follows a single answer. It learns from all of them together, and each next pair is the one it\'s least sure about. Broad changes come first, finer ones later. It ends with a blind comparison against what you had, and changes nothing unless you pick the refined version.</string>
+    <string name="help_refine_body" formatted="false">Fine-tunes the sound you have now. You hear two slightly different versions at the same loudness, in a random order, and pick the better one. One answer can be a fluke, so Refine never follows a single answer. It learns from all of them together, and each next pair is the one it\'s least sure about. Broad changes come first, finer ones later. It ends with up to three blind comparisons against what you had, and changes nothing unless you pick the refined version more often.</string>
     <string name="ui_refine_intro" formatted="false">Refine fine-tunes %1$s. You\'ll hear two versions, A and B, and pick the one that sounds better. They play at the same loudness and swap sides at random, so only the tone decides. It takes 12 to 24 comparisons, a few minutes.</string>
     <string name="ui_refine_start" formatted="false">Start refining</string>
     <string name="ui_refine_round" formatted="false">Comparison %1$d, up to %2$d</string>
     <string name="ui_refine_question" formatted="false">Which sounds better?</string>
     <string name="ui_refine_listen_tip" formatted="false">Listen to each version for a few seconds before switching. Your ears need a moment to settle, and quick flips make the difference harder to hear.</string>
     <string name="ui_refine_hint" formatted="false">The difference can be small. Go with your first impression, and say so when you can\'t tell. That\'s useful too.</string>
-    <string name="ui_refine_final" formatted="false">One blind comparison</string>
-    <string name="ui_refine_final_body" formatted="false">One of these is what you had and the other is the refined sound. Which do you prefer?</string>
+    <string name="ui_refine_final" formatted="false">Is it better?</string>
+    <string name="ui_refine_final_round" formatted="false">Final check, %1$d of up to %2$d</string>
+    <string name="ui_refine_correct_first" formatted="false">This preset has no headphone correction. Most headphones are further off than these questions can put right, so correct yours first, then refine the result to your taste.</string>
+    <string name="ui_refine_anyway" formatted="false">Refine without it</string>
+    <string name="ui_refine_playlist" formatted="false">• Start a playlist of songs you know well in your music app, and let it play through. What you like can differ a little from song to song, so a mix suits more of your music. Songs with bass, voices and cymbals work best.</string>
+    <string name="ui_refine_final_body" formatted="false">One of these is what you had and the other is the refined sound, and they swap places at random. Which do you prefer? The refined sound is kept if you pick it more often.</string>
     <string name="ui_refine_nothing" formatted="false">No change found</string>
     <string name="ui_refine_nothing_body" formatted="false">Your answers didn\'t point to any change worth making, so %1$s stays as it was.</string>
-    <string name="ui_refine_kept" formatted="false">You preferred what you had</string>
-    <string name="ui_refine_kept_body" formatted="false">In the blind comparison you picked your original sound, so nothing has changed.</string>
+    <string name="ui_refine_kept" formatted="false">Kept what you had</string>
+    <string name="ui_refine_kept_body" formatted="false">You didn\'t pick the refined sound more often in the blind comparisons, so nothing has changed.</string>
     <string name="ui_refine_applied" formatted="false">Refined</string>
-    <string name="ui_refine_applied_body" formatted="false">In the blind comparison you picked the refined sound. It\'s now on the faders as an unsaved change to %1$s. Save it or discard it from the bar at the bottom.</string>
+    <string name="ui_refine_applied_body" formatted="false">You picked the refined sound more often in the blind comparisons. It\'s now on the faders as an unsaved change to %1$s.</string>
+    <string name="ui_refine_later" formatted="false">Your ears have just got used to this sound. Save it as a new preset, use it for a day or two, then compare it with your old one. You can also save over the old one, or discard the change, from the bar at the bottom.</string>
+    <string name="ui_refine_later_saved" formatted="false">Saved as %1$s, and in use. In a day or two, compare it with %2$s in Compare two sounds, which can hide which is which.</string>
+    <string name="ui_refine_save_new" formatted="false">Save as new preset</string>
+    <string name="ui_refine_saved_name" formatted="false">%1$s refined</string>
     <string name="ui_refine_change" formatted="false">What changed</string>
     <string name="ui_refine_steady" formatted="false">You gave the same answer to %1$d of %2$d repeated pairs.</string>
     <string name="ui_refine_unsteady" formatted="false">You answered %1$d of %2$d repeated pairs differently the second time, which is normal for small differences. The result leans on the answers that agreed.</string>

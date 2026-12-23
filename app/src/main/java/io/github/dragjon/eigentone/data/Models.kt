@@ -209,7 +209,10 @@ data class Preset(
     val tone: Tone = Tone(),
     /** Where it's filed in the preset list, or null for none. */
     val folder: String? = null,
-)
+) {
+    /** Whether its own filters or imported curve change the sound, as a headphone correction does. */
+    val hasCorrection: Boolean get() = filters.any { it.gainDb != 0.0 || !it.type.hasGain } || tone.importedCurve.isNotEmpty()
+}
 
 /** How a finger moves the faders: one fader at a time, or a curve drawn across them. */
 @Serializable
@@ -664,6 +667,13 @@ object Profiles {
         val isUnedited = PresetSame.same(find(state.current.id), state.current)
         return if (cameFromAssigned && isUnedited) BuiltIns.flat else null
     }
+
+    /** [state] with [to] in place of [from] on this output, under every mode that had it. */
+    fun moved(state: AppState, outputKey: String, from: String, to: String): AppState = state.copy(
+        outputProfiles = state.outputProfiles.mapValues { (key, id) ->
+            if (id == from && (key == outputKey || key.startsWith("$outputKey#"))) to else id
+        },
+    )
 
     /** Whether [presetId] is assigned to this output under any mode. */
     fun isAssigned(state: AppState, outputKey: String, presetId: String): Boolean =
