@@ -72,7 +72,7 @@ fun SafeVolumeSection(state: AppState) {
     val night by Repo.scheduledNight.collectAsStateWithLifecycle()
     val output by Repo.output.collectAsStateWithLifecycle()
     // The sound as the engine plays it, without the fine volume step, which the phone's volume already includes.
-    val bands = remember(state, attenuation, night, output.key) {
+    fun bandsAt(attenuation: Double) =
         if (!state.enabled) {
             SafeVolume.bands()
         } else {
@@ -80,9 +80,10 @@ fun SafeVolumeSection(state: AppState) {
             val heard = if (target.effectEnabled) target.inputDb - state.volumeTrimDb.coerceAtMost(0.0) else 0.0
             SafeVolume.bands(if (target.effectEnabled) target.filters else emptyList(), heard, target.dynamics)
         }
-    }
+    val bands = remember(state, attenuation, night, output.key) { bandsAt(attenuation) }
     val flat = remember { SafeVolume.bands() }
-    val soundDb = (if (state.enabled) SafeVolume.soundDb(bands) + SafeVolume.postGainDb(state) else 0.0)
+    fun soundDbOf(bands: DoubleArray) = if (state.enabled) SafeVolume.soundDb(bands) + SafeVolume.postGainDb(state) else 0.0
+    val soundDb = soundDbOf(bands)
     // How loud these headphones get at full volume: per model for wired ones where open data has it (user request).
     val models = remember { HeadphoneData.models(context) }
     val autoVolts = remember { HeadphoneLevels.defaultVolts(HeadphoneData.country(context)) }
@@ -93,6 +94,12 @@ fun SafeVolumeSection(state: AppState) {
     val reference = remember(wired, choice, names, models, volts) { HeadphoneLevels.reference(wired, choice, names, models, volts) }
     val trim = state.headphoneTrims[output.key] ?: 0.0
     val level = SafeVolume.levelDb(reference.fullDba + trim, attenuation, soundDb)
+    // The estimate at each volume the graph's half minute was heard at, as Quiet listening's sound follows the volume too.
+    // With Eigentone off the readings all carry the volume it last saw, so they go by the level now.
+    val levels = remember(state, night, output.key, reference, trim, if (state.enabled) 0.0 else attenuation) { HashMap<Double, Double>() }
+    val levelAt = { at: Double ->
+        levels.getOrPut(at) { if (state.enabled) SafeVolume.levelDb(reference.fullDba + trim, at, soundDbOf(bandsAt(at))) else level }
+    }
     // A child's ears are allowed less (WHO-ITU H.870's mode for children).
     val safeDba = if (reference.source == HeadphoneLevels.Source.KIDS) SafeVolume.KIDS_SAFE_DBA else SafeVolume.SAFE_DBA
     val zone = SafeVolume.zone(level, safeDba)
@@ -107,7 +114,7 @@ fun SafeVolumeSection(state: AppState) {
                 SettingLabel(stringResource(R.string.ui_safe_listening_level), Help.safeVolume, Modifier.weight(1f))
                 Text(readout, style = Readout, color = if (loud) Palette.Danger else Palette.Text)
             }
-            LiveSafeGraph(level, safeDba, state.measureLevel, readout) {
+            LiveSafeGraph(level, levelAt, safeDba, state.measureLevel, readout) {
             Text(
                 when (zone) {
                     SafeVolume.Zone.SAFE -> stringResource(R.string.ui_safe_zone_safe)
@@ -227,10 +234,10 @@ private fun FoldRow(open: Boolean, onClick: () -> Unit) {
  * Vienna Loudness Pro): a filled momentary trace (0.4 s), a bold short-term line (3 s) and faint peaks, against the
  * 80 and 85 marks, turning to the warning colour above 85. The dashed line is the estimate for typical music, which
  * the weekly time is worked from. Every trace is the analyser's own reading, moved onto the estimate (see LiveLevel),
- * so nothing here is made up (the True Reading Rule). It's recorded app-wide, so it carries on behind other tabs.
+ * so nothing here is made up (the True Reading Rule). Each stays at the level it was heard at when the volume changes. It's recorded app-wide, so it carries on behind other tabs.
  */
 @Composable
-private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean, readout: String, verdict: @Composable () -> Unit) {
+private fun LiveSafeGraph(estimate: Double, estimateAt: (attenuationDb: Double) -> Double, safeDba: Double, measuring: Boolean, readout: String, verdict: @Composable () -> Unit) {
     val loudDba = safeDba + SafeVolume.WARN_ABOVE_DB
     val shown = LocalPageShown.current
     val history = Repo.liveLevel
@@ -256,11 +263,16 @@ private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean,
             if (nowMs - last.atMs > io.github.dragjon.eigentone.data.LiveLevel.WINDOW_MS) break
         }
     }
-    // Worked out once a frame, not once a trace.
-    val bands = remember(nowMs, measuring) { if (measuring) history.bands() else emptyList() }
-    val average = remember(nowMs, measuring) { if (measuring) history.averageDb() else null }
+    // Worked out once a reading, not once a frame: between readings only where it's drawn changes.
+    val heard = remember(readAt, measuring, estimateAt) { if (measuring) history.atEar(estimateAt) else null }
+    val bands = heard?.bands.orEmpty()
     val steady by androidx.compose.animation.core.animateFloatAsState(
         estimate.toFloat(), androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "estimate",
+    )
+    // A change of sound or headphones moves the whole line, and eases with the dashed one. The volume doesn't move it.
+    val fixed = estimateAt(0.0).toFloat()
+    val eased by androidx.compose.animation.core.animateFloatAsState(
+        fixed, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "line",
     )
     // The zones fade in as the graph first shows.
     val appear = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -276,22 +288,19 @@ private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean,
     val line = Palette.Line
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = Palette.TextDim, fontSize = TextUnit(10f, TextUnitType.Sp), fontFamily = ReadoutFamily)
-    fun ear(db: Float, avg: Float) = io.github.dragjon.eigentone.data.LiveLevel.atEar(steady.toDouble(), db, avg)
-    val nowPoint = if (playing && average != null) bands.lastOrNull()?.lastOrNull() else null
-    val shortNow = nowPoint?.let { ear(it.middleDb, average!!) }
+    fun ear(db: Float) = (db + eased - fixed).toDouble()
+    val nowPoint = if (playing) bands.lastOrNull()?.lastOrNull() else null
+    val shortNow = nowPoint?.let { ear(it.middleDb) }
     // The scale follows the music, about 20 dB round what's on the graph and the dashed estimate, so its spread can be
     // seen (user decision). The marks at 80 and 85 slide in and out of view with it. It glides on a soft spring, so
     // it moves as the music does rather than snapping with every reading.
     val span = io.github.dragjon.eigentone.data.LiveLevel.WINDOW_MS.toFloat()
-    val avgNow = average
     var lowest = steady.toDouble()
     var highest = steady.toDouble()
-    if (avgNow != null) {
-        for (stretch in bands) for (b in stretch) {
-            if (nowMs - b.atMs > span) continue
-            lowest = minOf(lowest, ear(b.lowDb, avgNow))
-            highest = maxOf(highest, ear(b.highDb, avgNow))
-        }
+    for (stretch in bands) for (b in stretch) {
+        if (nowMs - b.atMs > span) continue
+        lowest = minOf(lowest, ear(b.lowDb))
+        highest = maxOf(highest, ear(b.highDb))
     }
     val range = maxOf(GRAPH_MIN_SPAN_DB, highest - lowest + GRAPH_MARGIN_DB)
     val middle = (lowest + highest) / 2
@@ -309,9 +318,9 @@ private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean,
     // newest reading, not a figure made up for show (user suggestion). Quick to open and slower to close, as peak
     // meters move. Springs, as they carry their speed into the next reading, ten times a second, where a timed
     // animation set off from still each time.
-    val newestDb = newest?.rmsDb
-    val lift = if (playing && newestDb != null && avgNow != null && shortNow != null) {
-        io.github.dragjon.eigentone.data.LiveLevel.ringShare(io.github.dragjon.eigentone.data.LiveLevel.atEar(steady.toDouble(), newestDb, avgNow) - shortNow)
+    val newestDb = heard?.newestDb
+    val lift = if (playing && newestDb != null && shortNow != null) {
+        io.github.dragjon.eigentone.data.LiveLevel.ringShare(ear(newestDb.toFloat()) - shortNow)
     } else {
         0f
     }
@@ -371,7 +380,7 @@ private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean,
             dim.copy(alpha = 0.9f), Offset(0f, ey), Offset(w, ey), strokeWidth = 1.5.dp.toPx(),
             pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
         )
-        val avg = average ?: return@Canvas
+        if (bands.isEmpty()) return@Canvas
         // Lit below 85 and the warning colour above, split exactly at the line, as a meter's trace turns red past
         // its target.
         val split = (loudY / h).coerceIn(0f, 1f)
@@ -404,7 +413,7 @@ private fun LiveSafeGraph(estimate: Double, safeDba: Double, measuring: Boolean,
         for (stretch in bands) {
             val seen = stretch.filter { x(it.atMs) >= -w * BAND_STEP_FRACTION }
             if (seen.size < 2) continue
-            fun at(b: io.github.dragjon.eigentone.data.LiveLevel.Band, db: Float) = Offset(x(b.atMs), y(ear(db, avg)))
+            fun at(b: io.github.dragjon.eigentone.data.LiveLevel.Band, db: Float) = Offset(x(b.atMs), y(ear(db)))
             fun area(top: (io.github.dragjon.eigentone.data.LiveLevel.Band) -> Float, bottom: (io.github.dragjon.eigentone.data.LiveLevel.Band) -> Float) =
                 androidx.compose.ui.graphics.Path().apply {
                     through(seen.map { at(it, top(it)) }, start = true)

@@ -354,6 +354,8 @@ data class AppState(
     @kotlinx.serialization.Transient val appLayerId: String? = null,
     /** One-off prompts already answered, such as the correction offer for one output. */
     val dismissedPrompts: Set<String> = emptySet(),
+    /** The two presets last chosen in Compare curves, first and second, or empty for none. */
+    val comparedCurves: List<String> = emptyList(),
     val nightSchedule: NightSchedule = NightSchedule(),
     /** Evens out loud and quiet tracks, from 0 to 1. Night mode takes priority when both are on. */
     val leveller: Double = 0.0,
@@ -398,6 +400,10 @@ data class AppState(
      * and Eigentone's blue before that, where Android has none to give.
      */
     val themeColor: Long? = null,
+    /** Wears a colour of one's own as it's picked, on plain greys, as Samsung's phones do, rather than softened. */
+    val themeVivid: Boolean = false,
+    /** How much of the colour the greys behind everything take, for a colour of one's own: 1 is the usual hint. */
+    val themeTint: Double = 1.0,
     /** How much larger than the phone's own text size the app's text is: 1, 1.15 or 1.3. */
     val textScale: Double = 1.0,
     /** Buttons, controls and spacing grow with [textScale] too, so the whole app is larger, not only its text. */
@@ -685,10 +691,12 @@ object Profiles {
 data class OutputInfo(val key: String, val label: String, val kind: OutputKind = OutputKind.guess(key, label))
 
 /**
- * Peak and average (RMS) level of everything playing, in dB below full scale, with the highest recent
+ * Peak and average (RMS) level coming out of Eigentone, see [OutputEstimate], in dB below full scale, with the highest recent
  * peak held for a moment so a short one can be read.
  */
 data class OutputLevel(val peakDb: Float, val rmsDb: Float, val heldPeakDb: Float = peakDb) {
+    val goesOver: Boolean get() = heldPeakDb > OVER_DB
+
     /** The next reading, keeping the held peak until a higher one comes or it has been held long enough. */
     fun next(peak: Float, rms: Float, heldFor: Long): Pair<OutputLevel, Boolean> {
         val renew = peak >= heldPeakDb || heldFor > HOLD_MS
@@ -697,6 +705,9 @@ data class OutputLevel(val peakDb: Float, val rmsDb: Float, val heldPeakDb: Floa
 
     companion object {
         const val HOLD_MS = 1500L
+
+        /** Peaks past full scale by more than this can distort. A loud song only touches it, which is no fault. */
+        const val OVER_DB = 0.5f
     }
 }
 

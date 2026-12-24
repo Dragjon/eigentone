@@ -35,7 +35,76 @@ object SeedScheme {
         0xFF7B1FA2, // purple
     )
 
-    fun scheme(seed: Long, dark: Boolean): ColorScheme {
+    /** Everything the theme's colours are chosen by. [vivid] and [tint] only change a colour of one's own. */
+    data class Look(val seed: Long?, val vivid: Boolean = false, val tint: Float = 1f)
+
+    fun scheme(look: Look, dark: Boolean): ColorScheme {
+        val seed = look.seed ?: DEFAULT_SEED
+        return when {
+            seed in SWATCHES -> scheme(seed, dark)
+            look.vivid -> vividScheme(seed, dark, look.tint)
+            else -> scheme(seed, dark, look.tint)
+        }
+    }
+
+    /**
+     * The colour itself on near-plain greys, laid out as Samsung's phones colour apps (read from a Galaxy A54), where
+     * the usual scheme only ever makes a pale colour at night. The colour is moved only as far as it takes to be read.
+     */
+    private fun vividScheme(seed: Long, dark: Boolean, tint: Float): ColorScheme {
+        val picked = Color(seed.toInt())
+        val hue = hueOf(picked)
+        val (l, _, _) = lab(picked)
+        val tone = if (dark) l.coerceAtLeast(VIVID_NIGHT_TONE) else l.coerceAtMost(VIVID_DAY_TONE)
+        val primary = if (tone == l) picked else fromLch(tone, chromaOf(picked), hue)
+        val onPrimary = if (tone <= VIVID_WHITE_TEXT_TONE) Color.White else fromLch(10.0, 8.0, hue)
+        val most = chromaOf(picked)
+        val p = Tonal(hue, minOf(most, VIVID_CONTAINER_CHROMA))
+        val s = Tonal(hue, minOf(most, SECONDARY_CHROMA * 0.7))
+        val t = Tonal(hue + 30.0, minOf(most, TERTIARY_CHROMA))
+        val n = Tonal(hue, VIVID_NEUTRAL_CHROMA * tint)
+        val nv = Tonal(hue, VIVID_NEUTRAL_VARIANT_CHROMA * tint)
+        val error = Tonal(25.0, 60.0)
+        return if (dark) darkColorScheme(
+            primary = primary, onPrimary = onPrimary, primaryContainer = p(30), onPrimaryContainer = p(90), inversePrimary = p(40),
+            secondary = s(80), onSecondary = s(20), secondaryContainer = s(30), onSecondaryContainer = s(90),
+            tertiary = t(88), onTertiary = t(33), tertiaryContainer = t(84), onTertiaryContainer = t(30),
+            background = n(8), onBackground = n(99), surface = n(8), onSurface = n(99),
+            surfaceVariant = n(24), onSurfaceVariant = n(99), surfaceTint = primary,
+            inverseSurface = n(90), inverseOnSurface = n(20),
+            error = error(80), onError = error(20), errorContainer = error(30), onErrorContainer = error(90),
+            outline = n(67), outlineVariant = nv(29), scrim = Color.Black,
+            surfaceBright = n(15), surfaceDim = n(6),
+            surfaceContainerLowest = Color.Black, surfaceContainerLow = n(15), surfaceContainer = n(24),
+            surfaceContainerHigh = n(33), surfaceContainerHighest = nv(15),
+        ) else lightColorScheme(
+            primary = primary, onPrimary = onPrimary, primaryContainer = p(90), onPrimaryContainer = p(30), inversePrimary = p(80),
+            secondary = s(40), onSecondary = s(100), secondaryContainer = s(90), onSecondaryContainer = s(30),
+            tertiary = t(40), onTertiary = t(100), tertiaryContainer = t(84), onTertiaryContainer = t(30),
+            background = n(99), onBackground = n(0), surface = n(99), onSurface = n(0),
+            surfaceVariant = n(91), onSurfaceVariant = n(0), surfaceTint = primary,
+            inverseSurface = n(20), inverseOnSurface = n(95),
+            error = error(40), onError = error(100), errorContainer = error(90), onErrorContainer = error(10),
+            outline = n(55), outlineVariant = nv(80), scrim = Color.Black,
+            surfaceBright = n(98), surfaceDim = n(87),
+            surfaceContainerLowest = n(99), surfaceContainerLow = n(95), surfaceContainer = n(91),
+            surfaceContainerHigh = n(82), surfaceContainerHighest = nv(90),
+        )
+    }
+
+    /** The look closest to a phone's own colours, from its light and dark schemes, to carry on from or to share. */
+    fun lookOf(light: ColorScheme, dark: ColorScheme): Look {
+        // The usual scheme never goes past its own vividness, so a stronger colour is a phone that wears it as it is.
+        if (chromaOf(dark.primary) > PRIMARY_CHROMA * 1.15) {
+            return Look(dark.primary.argbLong(), vivid = true, tint = (chromaOf(dark.surface) / VIVID_NEUTRAL_CHROMA).toFloat().coerceIn(0f, MAX_TINT))
+        }
+        val saturation = (chromaOf(light.primary) / PRIMARY_CHROMA).toFloat().coerceIn(0.05f, 1f)
+        val seed = fromPicked(hueOf(light.primary).toFloat(), saturation, 0.5f)
+        val tint = chromaOf(dark.surfaceContainerHigh) / (NEUTRAL_CHROMA * picked(seed).saturation).coerceAtLeast(0.2)
+        return Look(seed, vivid = false, tint = tint.toFloat().coerceIn(0f, MAX_TINT))
+    }
+
+    fun scheme(seed: Long, dark: Boolean, tint: Float = 1f): ColorScheme {
         val hue = hueOf(Color(seed.toInt()))
         // A colour of one's own also carries how vivid and how light it is. The swatches are as designed.
         val own = if (seed in SWATCHES) null else picked(seed)
@@ -49,8 +118,8 @@ object SeedScheme {
         val p = Tonal(hue, PRIMARY_CHROMA * vivid)
         val s = Tonal(hue, SECONDARY_CHROMA * vivid)
         val t = Tonal(hue + 60.0, TERTIARY_CHROMA * vivid)
-        val n = Tonal(hue, NEUTRAL_CHROMA * vivid)
-        val nv = Tonal(hue, NEUTRAL_VARIANT_CHROMA * vivid)
+        val n = Tonal(hue, NEUTRAL_CHROMA * vivid * tint)
+        val nv = Tonal(hue, NEUTRAL_VARIANT_CHROMA * vivid * tint)
         val error = Tonal(25.0, 60.0)
         return if (dark) darkColorScheme(
             primary = p(80 + shift), onPrimary = p(20), primaryContainer = p(30), onPrimaryContainer = p(90), inversePrimary = p(40),
@@ -88,9 +157,8 @@ object SeedScheme {
         // A pair chosen by eye for the main colour's family, as modern apps pair them (blue with coral, purple
         // with pink, amber with violet), rather than a fixed turn of the wheel: the exact opposite gave olive and
         // brown that clashed (tester feedback).
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(primary.toArgb(), hsv)
-        val pick = Color(ACCENT_PAIRS.first { (range, _) -> hsv[0] in range }.second.toInt())
+        val main = wheelHue(primary)
+        val pick = Color(ACCENT_PAIRS.first { (range, _) -> main in range }.second.toInt())
         val (pl, pa, pb) = lab(pick)
         val hue = hueOf(pick)
         val chroma = hypot(pa, pb)
@@ -126,11 +194,12 @@ object SeedScheme {
 
     /**
      * A colour picked by hue, how vivid it is (0 grey to 1 as vivid as a swatch) and how light (0 to 1, a
-     * swatch's lightness halfway). Saved as the colour itself, which [picked] reads back.
+     * swatch's lightness halfway). Saved as the colour itself, which [picked] reads back. When [vivid], fully
+     * saturated is as strong as a screen can show rather than a swatch's strength.
      */
-    fun fromPicked(hue: Float, saturation: Float, lightness: Float): Long {
+    fun fromPicked(hue: Float, saturation: Float, lightness: Float, vivid: Boolean = false): Long {
         val tone = PICK_TONE_LOW + (PICK_TONE_HIGH - PICK_TONE_LOW) * lightness.coerceIn(0f, 1f).toDouble()
-        val most = chromaOf(fromLch(tone, PRIMARY_CHROMA, hue.toDouble()))
+        val most = chromaOf(fromLch(tone, if (vivid) SCREEN_CHROMA else PRIMARY_CHROMA, hue.toDouble()))
         return fromLch(tone, most * saturation.coerceIn(0f, 1f), hue.toDouble()).argbLong()
     }
 
@@ -138,16 +207,30 @@ object SeedScheme {
     data class Picked(val hue: Float, val saturation: Float, val lightness: Float)
 
     /** Reads a colour of one's own back as hue, saturation and lightness, the opposite of [fromPicked]. */
-    fun picked(seed: Long): Picked {
+    fun picked(seed: Long, vivid: Boolean = false): Picked {
         val color = Color(seed.toInt())
         val (l, a, b) = lab(color)
         val hue = hueOf(color)
-        val most = chromaOf(fromLch(l, PRIMARY_CHROMA, hue))
+        val most = chromaOf(fromLch(l, if (vivid) SCREEN_CHROMA else PRIMARY_CHROMA, hue))
         return Picked(
             hue = hue.toFloat(),
             saturation = (if (most > 0.5) hypot(a, b) / most else 0.0).coerceIn(0.0, 1.0).toFloat(),
             lightness = ((l - PICK_TONE_LOW) / (PICK_TONE_HIGH - PICK_TONE_LOW)).coerceIn(0.0, 1.0).toFloat(),
         )
+    }
+
+    /** The hue in degrees on the plain colour wheel, 0 for a grey, as [ACCENT_PAIRS] are given. */
+    private fun wheelHue(color: Color): Float {
+        val (r, g, b) = Triple(color.red, color.green, color.blue)
+        val high = maxOf(r, g, b)
+        val spread = high - minOf(r, g, b)
+        if (spread <= 0f) return 0f
+        val sixths = when (high) {
+            r -> (g - b) / spread
+            g -> 2 + (b - r) / spread
+            else -> 4 + (r - g) / spread
+        }
+        return (sixths * 60 + 360) % 360
     }
 
     private fun chromaOf(color: Color): Double = lab(color).let { (_, a, b) -> hypot(a, b) }
@@ -240,6 +323,20 @@ object SeedScheme {
     private const val TERTIARY_CHROMA = 28.0
     private const val NEUTRAL_CHROMA = 4.0
     private const val NEUTRAL_VARIANT_CHROMA = 8.0
+
+    /** More than any colour a screen can show, so asking for it gives the strongest there is. */
+    private const val SCREEN_CHROMA = 140.0
+
+    /** The most the greys can be tinted, as a share of the usual. */
+    const val MAX_TINT = 3f
+
+    // How far a vivid colour may go and still be read: light enough at night, and dark enough on white.
+    private const val VIVID_NIGHT_TONE = 50.0
+    private const val VIVID_DAY_TONE = 55.0
+    private const val VIVID_WHITE_TEXT_TONE = 57.0
+    private const val VIVID_CONTAINER_CHROMA = 32.0
+    private const val VIVID_NEUTRAL_CHROMA = 2.0
+    private const val VIVID_NEUTRAL_VARIANT_CHROMA = 5.5
 }
 
 private fun Color.argbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL

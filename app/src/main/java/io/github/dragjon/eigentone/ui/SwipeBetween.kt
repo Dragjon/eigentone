@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -31,6 +38,30 @@ import kotlin.math.sign
 private const val PAGE_MARGIN_DP = 16
 
 /**
+ * How far each panel is swiped to, for showing the same choice elsewhere as the finger moves. Read it only while
+ * drawing: [onSelect][SwipeBetween] waits for the swipe to settle, which left the graph behind it (user report).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Stable
+internal class SwipeFocus {
+    var pager by mutableStateOf<PagerState?>(null)
+    var ids by mutableStateOf(emptyList<Int>())
+
+    /** What was chosen as a finger took hold, until its swipe settles. A choice made any other way shows at once. */
+    var heldFrom by mutableStateOf<Int?>(null)
+
+    /** 1 for the panel shown, 0 for one out of view, and between the two while one is swiped to the other. */
+    fun of(id: Int, selected: Int?): Float {
+        val moving = pager
+        if (moving == null || selected == null || heldFrom != selected) return if (id == selected) 1f else 0f
+        return focusAt(ids.indexOf(id), moving.currentPage + moving.currentPageOffsetFraction)
+    }
+}
+
+/** How much of the panel at [index] shows with the swipe at [position]. */
+internal fun focusAt(index: Int, position: Float): Float = if (index < 0) 0f else (1f - abs(index - position)).coerceIn(0f, 1f)
+
+/**
  * One panel of [ids] at a time, swiped between as the welcome's pages are, with the same pager and the same light swipe
  * to turn (user request). The ones either side are ready before they're swiped to, so they slide in already drawn:
  * built as the drag began, they made it stutter (user report). [onSelect] is called once a swipe has settled, as
@@ -39,7 +70,7 @@ private const val PAGE_MARGIN_DP = 16
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SwipeBetween(ids: List<Int>, selected: Int, onSelect: (Int) -> Unit, content: @Composable (Int) -> Unit) {
+internal fun SwipeBetween(ids: List<Int>, selected: Int, onSelect: (Int) -> Unit, focus: SwipeFocus, content: @Composable (Int) -> Unit) {
     val list by rememberUpdatedState(ids)
     val chosen by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
@@ -47,7 +78,21 @@ internal fun SwipeBetween(ids: List<Int>, selected: Int, onSelect: (Int) -> Unit
     val at = ids.indexOf(selected)
     val pager = rememberPagerState(initialPage = at.coerceAtLeast(0)) { list.size }
 
+    SideEffect {
+        focus.pager = pager
+        focus.ids = ids
+    }
+    DisposableEffect(focus) {
+        onDispose {
+            focus.pager = null
+            focus.heldFrom = null
+        }
+    }
+    LaunchedEffect(pager) {
+        pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) focus.heldFrom = chosen }
+    }
     LaunchedEffect(selected, at) {
+        focus.heldFrom = null
         if (at >= 0 && at != pager.settledPage) pager.animateScrollToPage(at)
     }
     LaunchedEffect(pager) {

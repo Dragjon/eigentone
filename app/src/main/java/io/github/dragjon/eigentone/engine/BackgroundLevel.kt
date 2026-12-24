@@ -25,8 +25,15 @@ object BackgroundLevel {
     /** Half the analyser's rate, still well inside the history's 1 s gap and 250 ms steps. */
     private const val READ_MS = 100L
 
+    /**
+     * How often with the phone's screen off, when nobody can see the line: just enough that it has no gap once the
+     * screen is back. Reading at the full rate all through an album kept waking the phone.
+     */
+    private const val READ_DARK_MS = 500L
+
     /** How often it looks again while nothing plays. */
     private const val IDLE_MS = 1_000L
+    private const val IDLE_DARK_MS = 5_000L
 
     private var meter: Visualizer? = null
 
@@ -50,7 +57,7 @@ object BackgroundLevel {
     }
 
     /** Runs until cancelled, reading the level while [wanted] says so, the analyser is off screen and music plays. */
-    suspend fun run(audio: AudioManager, wanted: () -> Boolean) {
+    suspend fun run(audio: AudioManager, screenOn: () -> Boolean, wanted: () -> Boolean) {
         val reading = Visualizer.MeasurementPeakRms()
         try {
             while (coroutineContext.isActive) {
@@ -62,13 +69,13 @@ object BackgroundLevel {
                 }
                 if (!wanted() || !audio.isMusicActive) {
                     release()
-                    delay(IDLE_MS)
+                    delay(if (screenOn()) IDLE_MS else IDLE_DARK_MS)
                     continue
                 }
                 if (read(reading)) {
                     Repo.addLiveLevel(android.os.SystemClock.uptimeMillis(), reading.mRms / 100f, reading.mPeak / 100f)
                 }
-                delay(READ_MS)
+                delay(if (screenOn()) READ_MS else READ_DARK_MS)
             }
         } finally {
             release()

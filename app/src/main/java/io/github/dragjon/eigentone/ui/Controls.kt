@@ -851,6 +851,8 @@ fun SliderSetting(
     /** A small "open" icon at the end of the detail line, to where this is set up, named by [openLabel] for TalkBack. */
     onOpen: (() -> Unit)? = null,
     openLabel: String? = null,
+    /** Told as a finger takes the handle and lets it go. */
+    onHeld: (Boolean) -> Unit = {},
 ) {
     val changed = abs(value - default) > (range.endInclusive - range.start) * 0.005f
     // While the handle's held, the number grows a little, as Poweramp's do, so the value being set stands out
@@ -892,7 +894,10 @@ fun SliderSetting(
             onChange = onChange,
             onFinished = onFinished,
             resetTo = resetTo,
-            onHeld = { held = it },
+            onHeld = {
+                held = it
+                onHeld(it)
+            },
         )
         if (action != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {

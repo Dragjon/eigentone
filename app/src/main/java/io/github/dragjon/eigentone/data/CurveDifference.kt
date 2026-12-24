@@ -10,6 +10,17 @@ import kotlin.math.round
  * brighter overall balance. Pure, so the wording can be unit tested.
  */
 object CurveDifference {
+    /**
+     * The two presets to open with: the last pair chosen (user request), while both are still among [offered], or the
+     * one in use against the one most likely to be compared with it, the next of your own.
+     */
+    fun openWith(state: AppState, offered: List<Preset>): Pair<String, String> {
+        val last = state.comparedCurves
+        if (last.size == 2 && last[0] != last[1] && last.all { id -> offered.any { it.id == id } }) return last[0] to last[1]
+        val current = state.current.id
+        return current to (state.presets.firstOrNull { it.id != current } ?: offered.first { it.id != current }).id
+    }
+
     /** The ranges people name, with where each starts and ends in Hz. */
     enum class Region(val lowHz: Double, val highHz: Double) {
         DEEP_BASS(20.0, 60.0),

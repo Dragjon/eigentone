@@ -110,7 +110,7 @@ Android only lets an EQ app shape each channel on its own. Shell access gives Ei
 | **Simple by default** | A short welcome and a tour of the main screen for new users, and an Advanced controls switch that shows every setting. |
 | **Undo and redo** | For every edit. Changes that act at once offer Undo, and then Redo, in a message. |
 | **Save or discard** | A bar says what changed in the preset, or in the device tab's settings, and keeps or drops it. |
-| **Live spectrum and level meter** | What's playing, drawn behind the EQ curve, and a meter that turns red when peaks reach full scale. |
+| **Live spectrum and level meter** | What's playing, drawn behind the EQ curve, and a meter that turns red when your settings could push peaks past full scale. |
 | **Clip warning** | Says when settings could clip, worked out from the worst case. |
 | **Themes and colour** | Light and dark, following your phone by default. Material You colours on every Android version: your wallpaper's from Android 12, a swatch, or any hue you pick. |
 | **Accessibility** | Larger text, higher contrast, vibration on or off, and messages that stay on screen longer. |

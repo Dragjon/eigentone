@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity() {
                     pendingWindowTheme = mode
                 }
             }
-            val seeds = remember { Repo.state.map { it.themeColor }.distinctUntilChanged() }
-            val seed by seeds.collectAsStateWithLifecycle(Repo.state.value.themeColor)
+            val looks = remember { Repo.state.map { lookOf(it) }.distinctUntilChanged() }
+            val look by looks.collectAsStateWithLifecycle(lookOf(Repo.state.value))
             val access by remember {
                 Repo.state.map { Access.of(it) }.distinctUntilChanged()
             }.collectAsStateWithLifecycle(Access.of(Repo.state.value))
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.ui.unit.Density(density.density, density.fontScale * scale)
                 },
             ) {
-                EigentoneTheme(dark, ThemePreview.seed ?: seed, access.highContrast) { MenuHost { EigentoneApp(onSetEnabled = ::setEnabled) } }
+                EigentoneTheme(dark, ThemePreview.look ?: look, access.highContrast) { MenuHost { EigentoneApp(onSetEnabled = ::setEnabled) } }
             }
         }
         // Otherwise reopening from recents after Android closed the app would load the preset again.
@@ -173,6 +173,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /** The accessibility settings that change the whole app, read together so they change it once. */
+private fun lookOf(s: io.github.dragjon.eigentone.data.AppState) = SeedScheme.Look(s.themeColor, s.themeVivid, s.themeTint.toFloat())
+
 private data class Access(val textScale: Double, val scaleControls: Boolean, val highContrast: Boolean, val haptics: Boolean) {
     companion object {
         fun of(s: io.github.dragjon.eigentone.data.AppState) = Access(s.textScale, s.scaleControls, s.highContrast, s.haptics)

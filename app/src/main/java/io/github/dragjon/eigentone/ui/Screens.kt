@@ -1296,6 +1296,7 @@ private fun EqTab(state: AppState) {
     val openFinder = LocalOpenFinder.current
     // The chosen filter can stop existing without a tap here, as when Discard, undo or switching preset
     // removes it. Falling back to the first filter keeps the editor open rather than leaving nothing chosen.
+    val swipeFocus = remember { SwipeFocus() }
     val selected = filters.firstOrNull { it.id == selectedId } ?: filters.firstOrNull()
     LaunchedEffect(selected?.id) { if (selected?.id != selectedId) selectedId = selected?.id }
     val showParametric = Disclosure.parametric(state)
@@ -1378,6 +1379,7 @@ private fun EqTab(state: AppState) {
             // Not read while the page is out of view, so the graph isn't redrawn off screen with every reading.
             spectrum = { if (pageShown() && state.analyser) spectrumState.value else null },
             selectedId = selectedId,
+            focus = { swipeFocus.of(it, selectedId) },
             dimmed = !state.enabled || state.bypass || leftAloneNow() != null,
             onSelect = { selectedId = it },
             onDrag = { id, freq, gain ->
@@ -1517,7 +1519,7 @@ private fun EqTab(state: AppState) {
                 },
             )
         } }
-        SwipeBetween(ids = filters.map { it.id }, selected = selected.id, onSelect = { selectedId = it }) { shownId ->
+        SwipeBetween(ids = filters.map { it.id }, selected = selected.id, onSelect = { selectedId = it }, focus = swipeFocus) { shownId ->
         val shown = filters.firstOrNull { it.id == shownId } ?: return@SwipeBetween
         FilterEditor(
             filter = shown,
@@ -1710,21 +1712,30 @@ private fun UnsavedBar(state: AppState, saved: Preset, modifier: Modifier = Modi
 }
 
 /**
- * [value], but only once it has held for [settleMs], so something that flips quickly back and forth, such
- * as a slider swept through zero, changes what's shown once rather than on every flip.
+ * How many of a slider's extra rows show: more as soon as they're [wanted], fewer only once it isn't [held], so sweeping
+ * through zero hides nothing. The rows size themselves as they move, so the panel's own resizing is off until they've
+ * finished. It trailed behind them as an empty space (user report).
  */
 @Composable
-private fun rememberSettled(value: Boolean, settleMs: Long = SHOW_SETTLE_MS): Boolean {
-    var settled by remember { mutableStateOf(value) }
-    LaunchedEffect(value) {
-        if (value == settled) return@LaunchedEffect
-        kotlinx.coroutines.delay(settleMs)
-        settled = value
+private fun rememberRowsShown(wanted: Int, held: Boolean): Int {
+    var shown by remember { mutableIntStateOf(wanted) }
+    val resize = LocalPanelResize.current
+    val scope = rememberCoroutineScope()
+    val settle = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    LaunchedEffect(wanted, held) {
+        val next = if (held) maxOf(shown, wanted) else wanted
+        if (next == shown) return@LaunchedEffect
+        resize?.value = true
+        shown = next
+        settle[0]?.cancel()
+        settle[0] = scope.launch {
+            kotlinx.coroutines.delay(SCREEN_MS + 60L)
+            resize?.value = false
+        }
     }
-    return settled
+    return shown
 }
 
-private const val SHOW_SETTLE_MS = 500L
 private const val BAR_GAP_DP = 8
 /** Space between the strip and the page's first panel, matching the space above the strip. */
 private const val PAGE_TOP_DP = 8
@@ -1812,17 +1823,19 @@ private fun ThemeColourRow(state: AppState) {
     // the sliders, the swatch and the strip follow the finger, and the rest of the app recolours once it pauses.
     // One set of values for as long as the picker's shown. Made afresh each time the saved colour changed, they
     // left the save on release reading the first set, so only the first change ever took (tester feedback).
-    val start = remember { seed?.takeIf { custom }?.let(SeedScheme::picked) }
+    val start = remember { seed?.takeIf { custom }?.let { SeedScheme.picked(it, state.themeVivid) } }
     var hue by remember { mutableStateOf(start?.hue ?: seed?.let { SeedScheme.hueOf(Color(it.toInt())).toFloat() } ?: 220f) }
     var saturation by remember { mutableStateOf(start?.saturation ?: 1f) }
     var lightness by remember { mutableStateOf(start?.lightness ?: 0.5f) }
+    var tint by remember { mutableStateOf(state.themeTint.toFloat()) }
     // The colour these sliders last saved, so only a change made elsewhere, such as a swatch, moves them.
     val lastKept = remember { longArrayOf(seed ?: 0L) }
+    LaunchedEffect(state.themeTint) { tint = state.themeTint.toFloat() }
     LaunchedEffect(seed) {
         if (seed != null && seed != lastKept[0]) {
             lastKept[0] = seed
             if (custom) {
-                val now = SeedScheme.picked(seed)
+                val now = SeedScheme.picked(seed, state.themeVivid)
                 hue = now.hue
                 saturation = now.saturation
                 lightness = now.lightness
@@ -1834,30 +1847,34 @@ private fun ThemeColourRow(state: AppState) {
     fun pick(value: Long?) = Repo.update { it.copy(themeColor = value) }
     val previewScope = rememberCoroutineScope()
     val preview = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
-    fun current() = SeedScheme.fromPicked(hue, saturation, lightness)
+    // Read as they are now, as the sliders' callbacks outlive a change of style.
+    val vividNow = androidx.compose.runtime.rememberUpdatedState(state.themeVivid)
+    fun colourAt(s: Float = saturation, l: Float = lightness) = SeedScheme.fromPicked(hue, s, l, vividNow.value)
+    fun current() = colourAt()
+    fun currentLook() = SeedScheme.Look(current(), vividNow.value, tint)
     // The strip takes the colour with every move, which costs little, so the colour is seen as it's dragged. The
     // whole app takes it once the finger pauses: recolouring all of it took about 40 ms, and doing so during the
     // drag made the slider stutter, even a few times a second (tester feedback, user decision).
     fun showSoon() {
-        ThemePreview.strip(current())
+        ThemePreview.strip(currentLook())
         preview[0]?.cancel()
         preview[0] = previewScope.launch {
             kotlinx.coroutines.delay(COLOUR_PREVIEW_REST_MS)
-            ThemePreview.seed = current()
+            ThemePreview.look = currentLook()
         }
     }
     fun keep() {
         preview[0]?.cancel()
         val colour = current()
         lastKept[0] = colour
-        pick(colour)
-        ThemePreview.seed = null
+        Repo.update { it.copy(themeColor = colour, themeTint = tint.toDouble()) }
+        ThemePreview.look = null
         ThemePreview.strip(null)
     }
     // Should the picker go mid-drag, the strip and the app go back to the saved colour.
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
-            ThemePreview.seed = null
+            ThemePreview.look = null
             ThemePreview.strip(null)
         }
     }
@@ -1893,6 +1910,17 @@ private fun ThemeColourRow(state: AppState) {
             }
         }
         if (custom) {
+            SlidingToggle(
+                options = listOf(ToggleOption(stringResource(R.string.ui_colour_soft)), ToggleOption(stringResource(R.string.ui_colour_vivid))),
+                selected = if (state.themeVivid) 1 else 0,
+                onSelect = { i ->
+                    // The sliders stay where they are, and the colour becomes what they mean in the other style.
+                    val colour = SeedScheme.fromPicked(hue, saturation, lightness, i == 1)
+                    lastKept[0] = colour
+                    Repo.update { it.copy(themeColor = colour, themeVivid = i == 1) }
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
             ColourSlider(
                 label = stringResource(R.string.ui_colour_hue),
                 readout = "${hue.toInt()}°",
@@ -1913,7 +1941,7 @@ private fun ThemeColourRow(state: AppState) {
                 default = 1f,
                 onChange = { saturation = it; showSoon() },
                 onFinished = { keep() },
-                trackColours = listOf(Color(SeedScheme.fromPicked(hue, 0f, lightness).toInt()), Color(SeedScheme.fromPicked(hue, 1f, lightness).toInt())),
+                trackColours = listOf(Color(colourAt(s = 0f).toInt()), Color(colourAt(s = 1f).toInt())),
             )
             ColourSlider(
                 label = stringResource(R.string.ui_colour_lightness),
@@ -1925,11 +1953,31 @@ private fun ThemeColourRow(state: AppState) {
                 onChange = { lightness = it; showSoon() },
                 onFinished = { keep() },
                 trackColours = listOf(
-                    Color(SeedScheme.fromPicked(hue, saturation, 0f).toInt()),
-                    Color(SeedScheme.fromPicked(hue, saturation, 0.5f).toInt()),
-                    Color(SeedScheme.fromPicked(hue, saturation, 1f).toInt()),
+                    Color(colourAt(l = 0f).toInt()),
+                    Color(colourAt(l = 0.5f).toInt()),
+                    Color(colourAt(l = 1f).toInt()),
                 ),
             )
+            ColourSlider(
+                label = stringResource(R.string.ui_colour_tint),
+                readout = "${(tint * 100).roundToInt()}%",
+                value = tint,
+                range = 0f..SeedScheme.MAX_TINT,
+                origin = 0f,
+                default = 1f,
+                onChange = { tint = it; showSoon() },
+                onFinished = { keep() },
+                trackColours = listOf(0f, SeedScheme.MAX_TINT).map { SeedScheme.scheme(currentLook().copy(tint = it), Palette.dark).surfaceVariant },
+            )
+            if (wallpaperAvailable) {
+                TextButton(onClick = {
+                    val look = SeedScheme.lookOf(
+                        androidx.compose.material3.dynamicLightColorScheme(context),
+                        androidx.compose.material3.dynamicDarkColorScheme(context),
+                    )
+                    Repo.update { it.copy(themeColor = look.seed, themeVivid = look.vivid, themeTint = look.tint.toDouble()) }
+                }) { Text(stringResource(R.string.ui_colour_from_phone)) }
+            }
         }
     }
 }
@@ -2565,13 +2613,14 @@ private fun ToneSection(state: AppState, saved: Tone?) {
             }
         },
     ) {
-        ToneSlider(stringResource(R.string.ui_bass), Help.bass, tone.bassDb, saved?.bassDb ?: 0.0) { v -> Repo.editTone { it.copy(bassDb = v) } }
-        // Only means something once there's a bass change to place. They come and go half a second after the
-        // bass settles, so sliding it through zero doesn't flick them in and out and jolt the page (tester feedback).
-        val bassPlaced = rememberSettled(tone.bassDb != 0.0)
-        val bassAdded = rememberSettled(tone.bassDb > 0.0)
+        var bassHeld by remember { mutableStateOf(false) }
+        ToneSlider(stringResource(R.string.ui_bass), Help.bass, tone.bassDb, saved?.bassDb ?: 0.0, onHeld = { bassHeld = it }) { v -> Repo.editTone { it.copy(bassDb = v) } }
+        // Only means something once there's a bass change to place. They open at once, as
+        // everything else here does (user report), and close once the slider's let go, so sliding it through zero doesn't
+        // flick them in and out and jolt the page (tester feedback).
+        val bassRows = rememberRowsShown(if (tone.bassDb > 0.0) 2 else if (tone.bassDb < 0.0) 1 else 0, bassHeld)
         AnimatedVisibility(
-            visible = bassPlaced && Disclosure.bassDetail(state),
+            visible = bassRows >= 1 && Disclosure.bassDetail(state),
             enter = expandVertically(tween(SCREEN_MS, easing = FastOutSlowInEasing)) + fadeIn(tween(SCREEN_MS)),
             exit = shrinkVertically(tween(SCREEN_MS, easing = FastOutSlowInEasing)) + fadeOut(tween(SCREEN_MS)),
         ) {
@@ -2592,7 +2641,7 @@ private fun ToneSection(state: AppState, saved: Tone?) {
         }
         // Only shapes bass that's been added, so it only shows then.
         AnimatedVisibility(
-            visible = bassAdded && Disclosure.bassDetail(state),
+            visible = bassRows >= 2 && Disclosure.bassDetail(state),
             enter = expandVertically(tween(SCREEN_MS, easing = FastOutSlowInEasing)) + fadeIn(tween(SCREEN_MS)),
             exit = shrinkVertically(tween(SCREEN_MS, easing = FastOutSlowInEasing)) + fadeOut(tween(SCREEN_MS)),
         ) {
@@ -2633,7 +2682,7 @@ private fun ToneSection(state: AppState, saved: Tone?) {
 }
 
 @Composable
-private fun ToneSlider(title: String, tip: Tip, value: Double, saved: Double = 0.0, onChange: (Double) -> Unit) {
+private fun ToneSlider(title: String, tip: Tip, value: Double, saved: Double = 0.0, onHeld: (Boolean) -> Unit = {}, onChange: (Double) -> Unit) {
     SliderSetting(
         title = title,
         tip = tip,
@@ -2645,6 +2694,7 @@ private fun ToneSlider(title: String, tip: Tip, value: Double, saved: Double = 0
         onChange = { onChange(snapTone(it)) },
         onFinished = Repo::commit,
         resetTo = saved.toFloat(),
+        onHeld = onHeld,
     )
 }
 
@@ -3332,7 +3382,11 @@ private fun TimeSetting(title: String, tip: Tip, minute: Int, onChange: (Int) ->
 
 /** Says when these settings could push peaks over, which they can't do while automatic headroom has room. */
 @Composable
-private fun ClipWarning(state: AppState, attenuation: Double) {
+private fun ClipWarning(saved: AppState, attenuation: Double) {
+    // As it's heard: with Eigentone off, or an app left alone, nothing here is adding to the level.
+    val left = leftAloneNow()
+    val state = remember(saved, left) { io.github.dragjon.eigentone.data.LeaveAlone.heard(saved, left) }
+    if (!state.enabled) return
     val output by Repo.output.collectAsStateWithLifecycle()
     val scheduledNight by Repo.scheduledNight.collectAsStateWithLifecycle()
     val estimate = remember(state, attenuation, output.key, scheduledNight) {

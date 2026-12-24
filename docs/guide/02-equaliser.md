@@ -18,13 +18,13 @@ Android only lets apps read the levels of playing audio through a tool it keeps 
 
 ### Output meter
 
-The slim bar beside the graph shows how loud everything playing is. Tap it to read about it.
+The slim bar beside the graph shows how loud the sound is after your EQ. Tap it to read about it.
 
 - The **fill** is the average level, and the **line** is the peak, held for a moment so short peaks can be read.
 - The top is full scale, the loudest digital audio can be.
-- It turns **red** when peaks reach full scale, where sound can distort. If it does, turn the [preamp](03-effects.md#preamp) down, or turn on [automatic headroom](06-settings.md#automatic-headroom) or the [limiter](06-settings.md#limiter).
+- It turns **red** when peaks could go past full scale, where sound can distort. If it does, turn the [preamp](03-effects.md#preamp) down, or turn on [automatic headroom](06-settings.md#automatic-headroom) or the [limiter](06-settings.md#limiter). A loud song that only reaches the top is fine.
 
-Some phones read the level before the phone's volume and others after, so treat the meter as a guide to headroom rather than to how loud it is in your ears. For that, see [Safe volume](05-device-tab.md#safe-volume).
+Android can only measure the music before the EQ, so Eigentone works out what your settings add. It's an estimate, and would rather warn early. Some phones read the level before the phone's volume and others after, so treat the meter as a guide to headroom rather than to how loud it is in your ears. For that, see [Safe volume](05-device-tab.md#safe-volume).
 
 ## Graphic or Parametric
 

@@ -55,6 +55,26 @@ class LiveLevelTest {
         assertEquals(72.0, LiveLevel.atEar(78.0, -26f, -20f), 1e-9)
     }
 
+    /** Whether the analyser reads before the phone's volume or after it. */
+    @Test fun turningTheVolumeLeavesWhatWasHeardWhereItWas() {
+        for (included in listOf(false, true)) {
+            val live = LiveLevel()
+            val estimate = { attenuation: Double -> 90.0 - attenuation }
+            fun play(from: Long, to: Long, attenuation: Double) {
+                for (t in from until to step 100) live.add(t, (if (t / 1000 % 2 == 0L) -14f else -20f) - (if (included) attenuation.toFloat() else 0f), attenuationDb = attenuation)
+            }
+            play(0, 15_000, 20.0)
+            fun at(ms: Long) = live.atEar(estimate).bands.flatten().first { it.atMs == ms }.middleDb
+            val before = at(9_000)
+            play(15_000, 25_000, 8.0)
+            assertEquals(before, at(9_000), 0.01f)
+            assertEquals(before + 12f, at(23_000), 1.5f)
+            // Still there with most of the earlier music scrolled away.
+            play(25_000, 38_000, 8.0)
+            assertEquals(before, at(9_000), 0.01f)
+        }
+    }
+
     @Test fun oneOddReadingCannotSendItOffTheGraph() {
         assertEquals(78.0 + LiveLevel.MAX_ABOVE_DB, LiveLevel.atEar(78.0, 0f, -50f), 1e-9)
         assertEquals(78.0 - LiveLevel.MAX_BELOW_DB, LiveLevel.atEar(78.0, -59f, -10f), 1e-9)

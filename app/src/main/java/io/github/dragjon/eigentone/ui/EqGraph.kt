@@ -73,6 +73,8 @@ fun EqGraph(
     /** Read while drawing, so spectrum frames redraw the canvas without recomposing the screen. */
     spectrum: () -> FloatArray?,
     selectedId: Int?,
+    /** How chosen a filter looks, from 0 to 1, read only while drawing so it can follow a swipe between filters. */
+    focus: (id: Int) -> Float = { if (it == selectedId) 1f else 0f },
     dimmed: Boolean,
     onSelect: (Int) -> Unit,
     onDrag: (id: Int, freq: Double, gainDb: Double) -> Unit,
@@ -128,12 +130,8 @@ fun EqGraph(
     val overlayCurve = remember(overlay) {
         overlay?.let { other -> DoubleArray(CURVE_POINTS + 1) { i -> Eq.curveDb(other, Eq.logFreq(i.toDouble() / CURVE_POINTS)) } }
     }
-    val selectedFilter = filters.firstOrNull { it.id == selectedId && it.enabled }
-    val selectedCurve = remember(selectedFilter) {
-        selectedFilter?.let { f ->
-            DoubleArray(CURVE_POINTS + 1) { i -> Eq.filterDb(f, Eq.logFreq(i.toDouble() / CURVE_POINTS)) }
-        }
-    }
+    // Each filter's own curve, worked out the first time it's drawn.
+    val ownCurves = remember(filters) { HashMap<Int, DoubleArray>() }
 
     androidx.compose.foundation.layout.Box(
         modifier
@@ -207,6 +205,24 @@ fun EqGraph(
                 }
             }
         }
+        // The chosen filter's own curve, and the points further down, have layers of their own too, so a swipe between
+        // filters redraws only those.
+        Canvas(Modifier.matchParentSize().graphicsLayer {}) {
+            filters.forEach { f ->
+                val shown = if (f.enabled) focus(f.id) else 0f
+                if (shown <= 0f) return@forEach
+                val points = ownCurves.getOrPut(f.id) {
+                    DoubleArray(CURVE_POINTS + 1) { i -> Eq.filterDb(f, Eq.logFreq(i.toDouble() / CURVE_POINTS)) }
+                }
+                val single = Path()
+                points.forEachIndexed { i, db ->
+                    val x = size.width * i / CURVE_POINTS
+                    val y = yOf(db, size.height)
+                    if (i == 0) single.moveTo(x, y) else single.lineTo(x, y)
+                }
+                drawPath(single, Palette.TextDim, alpha = shown, style = Stroke(width = 1.5.dp.toPx()))
+            }
+        }
         Canvas(Modifier.matchParentSize().graphicsLayer {}) {
         val w = size.width
         val h = size.height
@@ -245,16 +261,6 @@ fun EqGraph(
                 if (i == 0) saved.moveTo(x, y) else saved.lineTo(x, y)
             }
             drawPath(saved, Palette.Outline, style = Stroke(width = 1.5.dp.toPx()))
-        }
-
-        selectedCurve?.let { points ->
-            val single = Path()
-            points.forEachIndexed { i, db ->
-                val x = w * i / CURVE_POINTS
-                val y = yOf(db, h)
-                if (i == 0) single.moveTo(x, y) else single.lineTo(x, y)
-            }
-            drawPath(single, Palette.TextDim, style = Stroke(width = 1.5.dp.toPx()))
         }
 
         // An even, see-through fill between the curve and 0 dB (user decision), so how much the EQ changes
@@ -336,20 +342,24 @@ fun EqGraph(
             drawCircle(rightColour, mark, Offset(w - 10.dp.toPx(), markY), style = Stroke(stroke))
         }
 
+        }
+        Canvas(Modifier.matchParentSize().graphicsLayer {}) {
+        val w = size.width
+        val h = size.height
         // The active knob last, so it's always on top of the others, the curve and the labels (user decision).
-        filters.sortedBy { it.id == selectedId }.forEach { f ->
+        filters.map { it to focus(it.id) }.sortedBy { it.second }.forEach { (f, shown) ->
             val center = Offset(xOf(f.freq, w), yOf(if (f.type.hasGain) f.gainDb else 0.0, h))
-            val selected = f.id == selectedId
-            val radius = (if (selected) 9.dp else 6.dp).toPx()
+            val radius = (6 + 3 * shown).dp.toPx()
             when {
                 !f.enabled -> drawCircle(Palette.TextDim, radius, center, style = Stroke(1.5.dp.toPx()))
-                selected -> {
-                    drawCircle(nodeColour.copy(alpha = 0.25f), radius * 2f, center)
-                    drawCircle(nodeColour, radius, center)
-                }
+                // Fills in, and grows its halo, as it becomes the active one.
                 else -> {
-                    drawCircle(Palette.Background, radius, center)
-                    drawCircle(nodeColour, radius, center, style = Stroke(2.dp.toPx()))
+                    if (shown > 0f) drawCircle(nodeColour.copy(alpha = 0.25f * shown), radius * 2f, center)
+                    if (shown < 1f) {
+                        drawCircle(Palette.Background, radius, center)
+                        drawCircle(nodeColour, radius, center, style = Stroke(2.dp.toPx()))
+                    }
+                    if (shown > 0f) drawCircle(nodeColour.copy(alpha = shown), radius, center)
                 }
             }
             // A filter on one channel only says which, beside its node.

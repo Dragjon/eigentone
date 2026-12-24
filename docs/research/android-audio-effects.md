@@ -53,7 +53,7 @@ These were tried first and made no difference: forcing binaural mode, leaving it
 - **Surround is quieter once on**, by 1.3 dB for centred sound and 1.0 dB for wide, whatever its strength (measured on a Galaxy A54). Eigentone adds 1.2 dB back, only for Android's stock virtualizer.
 - A Virtualizer can read `mode=0`, off, while it's plainly working (seen on a Galaxy A54).
 - **Effects on the whole output miss "fast" tracks.** The EQ and spectrum vanished on the phone's speaker while the stage used one. The stage now asks for a normal track.
-- A `Visualizer` on the same session as another effect hears the sound **before** it. To measure an effect, put it on session 0 with everything else paused.
+- A `Visualizer` on the same session as another effect hears the sound **before** it. To measure an effect on one app's session, put it on session 0 with everything else paused. On session 0 itself it can't hear Eigentone's EQ: a `Visualizer` asks to go [first](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/main/media/libeffects/visualizer/EffectVisualizer.cpp) and `DynamicsProcessing` [last](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/main/media/libeffects/dynamicsproc/EffectDynamicsProcessing.cpp) (read in Android's source, not checked on a phone). So the output meter works out what the EQ adds.
 - All Visualizers on session 0 share one effect, and only the first controls it. Two parts of the app that both want it have to take turns.
 - Samsung keeps a released effect alive and still on. Set its gain to 0 and switch it off before letting it go (tested on a Galaxy A54).
 

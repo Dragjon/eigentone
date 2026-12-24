@@ -11,7 +11,7 @@ import io.github.dragjon.eigentone.dsp.Spectrum
  */
 class SpectrumAnalyser(
     private val onBands: (FloatArray) -> Unit,
-    /** The output's peak and average (RMS) level in dB below full scale, when the phone reports them. */
+    /** What's playing's peak and average (RMS) level in dB below full scale before the EQ, when the phone reports them. */
     private val onLevel: (peakDb: Float, rmsDb: Float) -> Unit = { _, _ -> },
 ) {
     private val measured = Visualizer.MeasurementPeakRms()
@@ -87,7 +87,7 @@ class SpectrumAnalyser(
 
     private companion object {
         const val TAG = "EigentoneAnalyser"
-        const val BAND_COUNT = 64
+        const val BAND_COUNT = io.github.dragjon.eigentone.data.OutputEstimate.BANDS
         const val MAX_CAPTURE = 1024
         const val MAX_RATE_MILLIHZ = 20_000
     }

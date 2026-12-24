@@ -40,6 +40,8 @@ The headline figure, such as *About 72 dBA*, is the estimated level at your ears
 | **Quiet to loud** (shaded) | How far the music swings between its quiet and loud moments |
 | **Estimate** (dashed) | The estimate for typical music at this volume |
 
+Turn the volume up or down and the dashed line moves, but music you've already heard stays at the level you heard it.
+
 ### Measure the level as music plays
 
 Reads how loud the music coming out of the phone is, a few times a second, and draws it on the graph. Without it, the graph shows only the dashed estimate.

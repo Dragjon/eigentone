@@ -930,9 +930,10 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_dynamic_no_room" formatted="false">Waiting for a free band. The compressor, Clarity and Bass character are using the ones it needs.</string>
     <string name="help_dynamic_filter_title" formatted="false">Dynamic filter</string>
     <string name="help_dynamic_filter_body" formatted="false">A dynamic filter does its usual job, and also turns its range down while that range is louder than the threshold, like a compressor for just that part of the sound. It suits a range that only bothers you when it\'s loud, such as sharp cymbals or boomy bass notes.\n\nThreshold is where it starts, measured against the music before the preamp, and ratio is how hard it works. At 3 : 1, every 3 dB louder comes out 1 dB louder. A bell watches the range around its frequency, at least two thirds of an octave wide. A low shelf watches everything below, and a high shelf everything above.\n\nIt uses one of the six bands of Android\'s multiband compressor, which the compressor, Clarity and Bass character share. Filters higher in the list get a band first, and one that has to wait says so. Some phones have fewer bands, and then dynamic filters don\'t run. It works on both channels at once, so a filter on one side can\'t be dynamic.</string>
+    <string name="ui_output_meter_over" formatted="false">Loud peaks could distort.</string>
     <string name="ui_output_meter_description" formatted="false">Output level: average %1$s, peak %2$s</string>
     <string name="help_meter_title" formatted="false">Output level</string>
-    <string name="help_meter_body" formatted="false">The slim bar beside the graph shows how loud everything playing is, read by Android alongside the spectrum. The fill is the average level and the line is the peak, held for a moment so short peaks can be read. The top is full scale.\n\nIt turns red when peaks reach full scale, where sound can distort. If it does, turn the preamp down, or turn on automatic headroom or the limiter in Settings.\n\nAndroid reads the level before the phone\'s volume on some phones and after it on others, so treat it as a guide to headroom rather than to how loud it is in your ears.</string>
+    <string name="help_meter_body" formatted="false">The slim bar beside the graph shows how loud the sound is after your EQ. The fill is the average level and the line is the peak, held for a moment so short peaks can be read. The top is full scale, the loudest digital audio can be.\n\nIt turns red when peaks could go past full scale, where sound can distort. If it does, turn the preamp down, or turn on automatic headroom or the limiter in Settings. A loud song that only reaches the top is fine.\n\nAndroid can only measure the music before the EQ, so Eigentone works out what your settings add. It\'s an estimate that would rather warn early. Some phones measure before the phone\'s volume and others after, so don\'t take it as how loud it is in your ears.</string>
     <string name="ui_channel_both" formatted="false">Both</string>
     <string name="ui_channel_left" formatted="false">Left</string>
     <string name="ui_channel_right" formatted="false">Right</string>
@@ -1482,8 +1483,12 @@ Larger counts only the bigger change, so two bass boosts never add up to more th
     <string name="ui_colour_purple" formatted="false">Purple</string>
     <string name="ui_colour_custom" formatted="false">Your own colour</string>
     <string name="ui_colour_hue" formatted="false">Hue</string>
+    <string name="ui_colour_soft" formatted="false">Soft</string>
+    <string name="ui_colour_vivid" formatted="false">Vivid</string>
+    <string name="ui_colour_tint" formatted="false">Background tint</string>
+    <string name="ui_colour_from_phone" formatted="false">Match my phone\'s colours</string>
     <string name="help_theme_colour_title" formatted="false">Colour</string>
-    <string name="help_theme_colour_body" formatted="false">The colour the app\'s Material You theme is made from. Your phone\'s colours follow your wallpaper, from Android 12. Otherwise pick a swatch, or the rainbow to choose any hue with the slider. The sound isn\'t affected.</string>
+    <string name="help_theme_colour_body" formatted="false">The colour the app\'s Material You theme is made from. Your phone\'s colours follow your wallpaper, from Android 12. Otherwise pick a swatch, or the rainbow to make your own.\n\nSoft gently adapts your colour, and is pale at night. Vivid uses the colour as you pick it on near-plain greys, as Samsung phones do. Background tint sets how much of the colour the greys take.\n\nMatch my phone\'s colours sets the sliders as close as they get to your phone\'s own. Anyone who copies the numbers gets the same look. The sound isn\'t affected.</string>
     <string name="ui_accessibility" formatted="false">Accessibility</string>
     <string name="ui_text_size" formatted="false">Text size</string>
     <string name="ui_text_size_phone" formatted="false">Phone\'s</string>

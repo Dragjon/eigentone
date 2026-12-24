@@ -77,6 +77,8 @@ class AudioService : Service() {
         }
     }
 
+    private val power by lazy { getSystemService(android.os.PowerManager::class.java) }
+
     /** Wakes the volume check when Android says the volume changed, so it needn't check often to follow a press. */
     private val volumeChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
@@ -218,8 +220,9 @@ class AudioService : Service() {
         // level switch is on, as that's the person's choice to have the output measured. With only the level switch
         // on, it's all that runs, on screen too, so Safe volume's graph works without the spectrum (user request).
         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            BackgroundLevel.run(audioManager) {
-                (Repo.state.value.analyser || Repo.state.value.measureLevel) &&
+            // Only for Safe volume's graph, which only its own switch puts the music on.
+            BackgroundLevel.run(audioManager, { power.isInteractive }) {
+                Repo.state.value.measureLevel &&
                     checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             }
         }
@@ -251,7 +254,10 @@ class AudioService : Service() {
                 // Checked again as soon as Android says the volume changed, so a button press is followed at once,
                 // and once a second in case it doesn't say. Checking 4 times a second instead, while between steps,
                 // woke the phone all day with nothing playing (measured on a Galaxy A54).
-                kotlinx.coroutines.withTimeoutOrNull(VOLUME_POLL_MS) { volumeChanged.receive() }
+                // Less often with the screen off. Before Android 12 this is also the only way to hear of a call, so it
+                // keeps its pace there.
+                val dark = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !power.isInteractive
+                kotlinx.coroutines.withTimeoutOrNull(if (dark) VOLUME_POLL_DARK_MS else VOLUME_POLL_MS) { volumeChanged.receive() }
             }
         }
         scope.launch {
@@ -586,6 +592,7 @@ class AudioService : Service() {
         private const val STAGE_START_POLL_MS = 20L
         private const val WATCHDOG_INTERVAL_MS = 10_000L
         private const val VOLUME_POLL_MS = 1_000L
+        private const val VOLUME_POLL_DARK_MS = 5_000L
         private const val RESYNC_SETTLE_MS = 1_500L
         private const val SCHEDULE_POLL_MS = 30_000L
         private const val MEDIA_ACCESS_POLL_MS = 15_000L

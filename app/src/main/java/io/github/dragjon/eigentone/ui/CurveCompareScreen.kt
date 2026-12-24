@@ -60,10 +60,13 @@ fun CurveCompareScreen(onClose: () -> Unit) {
         val inUse = Repo.allPresets(state).firstOrNull { it.id == state.current.id }
         if (inUse != null && offered.none { it.id == inUse.id }) listOf(inUse) + offered else offered
     }
-    // The one in use first, against the one most likely to be compared with it: the next of your own.
-    var firstId by rememberSaveable { mutableStateOf(state.current.id) }
-    var secondId by rememberSaveable {
-        mutableStateOf(state.presets.firstOrNull { it.id != state.current.id }?.id ?: presets.first { it.id != state.current.id }.id)
+    val opened = remember { CurveDifference.openWith(state, presets) }
+    var firstId by rememberSaveable { mutableStateOf(opened.first) }
+    var secondId by rememberSaveable { mutableStateOf(opened.second) }
+    fun choose(first: String, second: String) {
+        firstId = first
+        secondId = second
+        Repo.update { it.copy(comparedCurves = listOf(first, second)) }
     }
     // The one in use is compared as it sounds now, edits included.
     fun find(id: String): Preset = if (id == state.current.id) state.current else presets.firstOrNull { it.id == id } ?: state.current
@@ -76,8 +79,8 @@ fun CurveCompareScreen(onClose: () -> Unit) {
     ToolScreen(title = stringResource(R.string.ui_compare_curves), onBack = onClose) {
         Text(stringResource(R.string.ui_compare_curves_intro), style = MaterialTheme.typography.bodyLarge, color = Palette.TextDim)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PresetPicker(stringResource(R.string.ui_curve_first), first, presets, solid = true, Modifier.weight(1f)) { firstId = it }
-            PresetPicker(stringResource(R.string.ui_curve_second), second, presets, solid = false, Modifier.weight(1f)) { secondId = it }
+            PresetPicker(stringResource(R.string.ui_curve_first), first, presets, solid = true, Modifier.weight(1f)) { choose(it, secondId) }
+            PresetPicker(stringResource(R.string.ui_curve_second), second, presets, solid = false, Modifier.weight(1f)) { choose(firstId, it) }
         }
         EqGraph(
             filters = emptyList(),

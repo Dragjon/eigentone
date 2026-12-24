@@ -14,9 +14,9 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 **New:**
 
 - **Leave an app alone.** In Settings, under Apps, choose apps that play as if Eigentone were off, such as one with its own equaliser. While one plays, your EQ and effects step aside, whichever preset is in use, and they come back when another app plays. Anything else playing at the same time goes without them too, as Android mixes every app's sound before the EQ. It needs notification access or shell access, and most games are only noticed with shell access.
-
 - **Refine my sound suggests correcting your headphones first,** if your preset has no correction. Most headphones are further off than its questions can put right.
 - **Save a refined sound beside your old one.** If it wins, one tap saves it as a new preset, to compare with your old one after a day or two.
+- **Compare curves opens on your last comparison,** unless you've deleted one of the two presets.
 
 **Fixed:**
 
@@ -29,6 +29,14 @@ What changed in each release since 0.33.0, newest first. Every release is publis
 - **Sounds being compared weren't equally loud on real music.** Loudness was matched as if pink noise were playing, which has far more treble than music, so more treble played too quietly and more bass too loudly. It's now matched for music in Refine my sound, Find my sound, Compare two sounds and matched Bypass.
 - **Refine my sound often turned away a better sound.** It now ends with up to three blind comparisons rather than one, and suggests starting a playlist, so the result suits more than one song.
 - **Refine my sound and Find my sound made B easier to pick than A.** The one answer button followed the version playing, and B plays last. Each now has its own button.
+- **The graph lagged behind a swipe between filters.** It showed the new filter only once the swipe had stopped. Its highlight now moves with your finger.
+- **Turning the volume moved the whole Safe volume graph,** including music already heard. The past now stays at the level it was heard at, and only what plays next moves.
+- **The settings under Bass opened half a second late.** They now open as soon as Bass leaves zero.
+- **The output meter's red warning was wrong both ways.** Android measures the music before the EQ, so the bar beside the graph missed distortion your EQ could cause, and turning the preamp down never cleared it. It also turned red for most loud songs. It now shows the level after your EQ, worked out from your settings, and turns red only when peaks could go past full scale.
+- **Settings could warn about loud peaks while Eigentone was off.**
+- **More control over your own colour.** **Vivid** wears the colour as you pick it on near-plain greys, a look only some phones' own colours gave before. **Background tint** sets how much of the colour the greys take, and **Match my phone's colours** sets the sliders for you, so you can share the numbers.
+- **Less work in the background.** With the screen off, Eigentone checks the volume and reads the music's level less often, and reads the level only while Safe volume shows the music.
+- **A lighter Safe volume graph.** Its line is worked out once for each reading rather than for every frame drawn.
 - **The audio chain left out Leave alone when no apps were chosen.** It now shows as off, like everything else there.
 
 ## 0.47.0

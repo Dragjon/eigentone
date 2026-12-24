@@ -120,7 +120,7 @@ Switch instantly between two presets, or a preset and your current sound, at abo
 
 ### Compare curves
 
-Draws two presets' curves together, the first solid and the second dashed, and describes in words where the first differs from the second.
+Draws two presets' curves together, the first solid and the second dashed, and describes in words where the first differs from the second. It opens on the last two you chose.
 
 | Range | Frequencies | What you hear there |
 |---|---|---|

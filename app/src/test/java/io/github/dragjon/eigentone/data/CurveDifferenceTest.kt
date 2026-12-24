@@ -36,4 +36,14 @@ class CurveDifferenceTest {
         assertTrue(CurveDifference.compare(flat, louder).nearlyTheSame)
         assertTrue(CurveDifference.compare(flat, flat).nearlyTheSame)
     }
+
+    @Test fun opensOnTheLastPairWhileBothAreStillThere() {
+        val mine = listOf(Preset("user:a", "A"), Preset("user:b", "B"), Preset("user:c", "C"))
+        val state = AppState(current = mine[0], presets = mine)
+        assertEquals("user:a" to "user:b", CurveDifference.openWith(state, mine))
+        val chosen = state.copy(comparedCurves = listOf("user:c", "user:b"))
+        assertEquals("user:c" to "user:b", CurveDifference.openWith(chosen, mine))
+        val without = mine.dropLast(1)
+        assertEquals("user:a" to "user:b", CurveDifference.openWith(chosen.copy(presets = without), without))
+    }
 }

@@ -62,17 +62,34 @@ object Repo {
 
     /** Adds a reading to Safe volume's history, from either meter. */
     fun addLiveLevel(atMs: Long, rmsDb: Float, peakDb: Float) {
-        liveLevel.add(atMs, rmsDb, peakDb)
+        liveLevel.add(atMs, rmsDb, peakDb, attenuationDb.value)
         liveLevelAt.value = atMs
     }
 
     /** Whether the analyser runs on screen, so the background level meter knows to step aside. */
     val analyserOnScreen = MutableStateFlow(false)
 
-    /** Takes a new reading from the analyser, holding the highest recent peak. */
-    fun updateLevel(peakDb: Float, rmsDb: Float) {
+    private var estimate: OutputEstimate? = null
+    private var estimateFor: List<Any?> = emptyList()
+
+    /** What Eigentone does to the level now, worked out again only when something it depends on changes. */
+    private fun outputEstimate(): OutputEstimate? {
+        val state = _state.value
+        val left = leftAlone.value.takeUnless { comparing.value }
+        val key = listOf(state, left, attenuationDb.value, output.value.key, scheduledNight.value, hearingCheckRunning.value)
+        if (key != estimateFor) {
+            estimateFor = key
+            estimate = if (hearingCheckRunning.value) null else OutputEstimate.from(LeaveAlone.heard(state, left), attenuationDb.value, output.value.key, scheduledNight.value)
+        }
+        return estimate
+    }
+
+    /** Takes a new reading of the music from the analyser, for the output meter, holding the highest recent peak. */
+    fun updateLevel(musicPeakDb: Float, musicRmsDb: Float) {
         val now = android.os.SystemClock.uptimeMillis()
-        addLiveLevel(now, rmsDb, peakDb)
+        // Safe volume adds what the EQ does itself.
+        addLiveLevel(now, musicRmsDb, musicPeakDb)
+        val (peakDb, rmsDb) = outputEstimate()?.of(musicPeakDb, musicRmsDb, spectrum.value) ?: (musicPeakDb to musicRmsDb)
         val before = level.value
         if (before == null) {
             level.value = OutputLevel(peakDb, rmsDb)

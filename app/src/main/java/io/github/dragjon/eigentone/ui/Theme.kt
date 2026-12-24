@@ -240,14 +240,14 @@ internal fun ThemeColors.contrasted(): ThemeColors {
 
 /**
  * A colour being tried while a colour slider moves. The strip wears it at once, through [strip]; the whole app
- * wears it through [seed] once the finger pauses. It's saved as the setting once the finger lifts, and cleared.
+ * wears it through [look] once the finger pauses. It's saved as the setting once the finger lifts, and cleared.
  */
 object ThemePreview {
-    var seed by mutableStateOf<Long?>(null)
+    var look by mutableStateOf<SeedScheme.Look?>(null)
 
     /** Recolours the strip alone, or puts it back with the rest of the app when null. */
-    fun strip(seed: Long?) {
-        Palette.stripColors = seed?.let { themeColors(SeedScheme.scheme(it, Palette.dark), Palette.dark, Palette.highContrast) }
+    fun strip(look: SeedScheme.Look?) {
+        Palette.stripColors = look?.let { themeColors(SeedScheme.scheme(it, Palette.dark), Palette.dark, Palette.highContrast) }
     }
 }
 
@@ -423,17 +423,17 @@ private fun fromScheme(s: androidx.compose.material3.ColorScheme, fixed: ThemeCo
 }
 
 @Composable
-fun EigentoneTheme(dark: Boolean, seed: Long? = null, highContrast: Boolean = false, content: @Composable () -> Unit) {
+fun EigentoneTheme(dark: Boolean, look: SeedScheme.Look = SeedScheme.Look(null), highContrast: Boolean = false, content: @Composable () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Colours from the wallpaper from Android 12, unless a colour of their own is picked. Before Android 12 there
     // are none to take, so Material You's colours are made from Eigentone's blue, or the colour picked, instead
     // of the old fixed palettes (tester feedback).
-    val wallpaper = seed == null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-    val scheme = androidx.compose.runtime.remember(seed, dark, wallpaper) {
+    val wallpaper = look.seed == null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val scheme = androidx.compose.runtime.remember(look, dark, wallpaper) {
         when {
             wallpaper && dark -> androidx.compose.material3.dynamicDarkColorScheme(context)
             wallpaper -> androidx.compose.material3.dynamicLightColorScheme(context)
-            else -> SeedScheme.scheme(seed ?: SeedScheme.DEFAULT_SEED, dark)
+            else -> SeedScheme.scheme(look, dark)
         }
     }
     val colors = androidx.compose.runtime.remember(scheme, dark, highContrast) { themeColors(scheme, dark, highContrast) }

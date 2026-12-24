@@ -22,7 +22,8 @@ import java.util.Locale
 /**
  * A slim level meter for everything playing, standing at the graph's right edge like an EQ's output
  * meter. The fill is the average (RMS) level and the tick the peak, held for a moment. It stays quiet
- * until peaks reach full scale, where it turns red, since that's when sound can clip. Empty while the
+ * until peaks go past full scale, where it turns red, since that's when sound can clip. A song that only reaches it
+ * is just loud, and the warning came on for most of them. Empty while the
  * analyser is off, so the space doesn't jump when it turns on.
  */
 @Composable
@@ -46,13 +47,13 @@ fun OutputMeterBar(modifier: Modifier = Modifier) {
             // On a layer of its own, so a reading redraws the meter and not what's round it.
             .graphicsLayer {}
             .semantics {
-                contentDescription = spoken?.let { appText(R.string.ui_output_meter_description, formatLevelDb(it.rmsDb), formatLevelDb(it.heldPeakDb)) }.orEmpty()
+                contentDescription = spoken?.let { appText(R.string.ui_output_meter_description, formatLevelDb(it.rmsDb), formatLevelDb(it.heldPeakDb)) + if (it.goesOver) " " + appText(R.string.ui_output_meter_over) else "" }.orEmpty()
             },
     ) {
         val now = (if (shown()) level.value else null) ?: return@Canvas
         val radius = CornerRadius(size.width / 2)
         fun yOf(db: Float) = (1f - ((db - MIN_DB) / -MIN_DB).coerceIn(0f, 1f)) * size.height
-        val hot = now.heldPeakDb > CLIP_DB
+        val hot = now.goesOver
         // The same track as every slider and fader, and a solid fill, so it reads as part of the set rather than
         // a washed-out grey with a faint fill (user decision).
         drawRoundRect(track, size = size, cornerRadius = radius)
@@ -73,5 +74,4 @@ private fun formatLevelDb(db: Float): String =
 
 private const val MIN_DB = -60f
 private const val SPOKEN_EVERY_MS = 1000L
-private const val CLIP_DB = -0.5f
 const val METER_WIDTH_DP = 6

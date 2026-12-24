@@ -8,6 +8,9 @@ import kotlin.math.max
 object Spectrum {
     private const val FLOOR_DB = -72.0
 
+    /** How many dB a band covers from 0 to 1. */
+    const val RANGE_DB = 72.0
+
     /** Too short a bar to see, so a fall ends at nothing rather than going on for ever. */
     private const val SMALLEST = 0.002f
 

@@ -158,7 +158,16 @@ The colour the app's Material You theme is made from.
 |---|---|
 | **Your phone's colours** | Follows your wallpaper, on Android 12 and newer |
 | **Blue**, **Teal**, **Green**, **Amber**, **Orange**, **Red**, **Pink**, **Purple** | A fixed colour. The app icon on your home screen changes to match |
-| **Your own colour** (rainbow) | Choose any colour with **Hue**, **Saturation** and **Lightness** sliders |
+| **Your own colour** (rainbow) | Make your own with the controls below |
+
+For your own colour:
+
+- **Soft** gently adapts the colour, and is pale at night. **Vivid** uses the colour as you pick it on near-plain greys, as Samsung phones do.
+- **Hue**, **Saturation** and **Lightness** pick the colour. In **Vivid**, a colour too dark to read at night, or too light to read by day, is moved just far enough to be read.
+- **Background tint** sets how much of the colour the greys take.
+- **Match my phone's colours**, on Android 12 and newer, sets the sliders as close as they get to your phone's own colours.
+
+To share a look, send someone the style and the four numbers.
 
 Neither the theme nor the colour affects the sound.
 
